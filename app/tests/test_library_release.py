@@ -2,6 +2,7 @@
 
 from contextlib import closing
 import hashlib
+from http.cookies import SimpleCookie
 import json
 import os
 from pathlib import Path
@@ -12,9 +13,97 @@ import tempfile
 import time
 from urllib.request import Request, urlopen
 import unittest
+from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from library_release import build, verify
+
+
+HOSTED_FIXTURE = {
+    "SEALCRAFT_LOGIN_MODE": "hosted-test",
+    "SEALCRAFT_SECRET_KEY": "fixture-only",
+    "SEALCRAFT_GOOGLE_ID": "fixture-id",
+    "SEALCRAFT_GOOGLE_SECRET": "fixture-only",
+    "SEALCRAFT_SMTP_HOST": "smtp.example.invalid",
+    "SEALCRAFT_SMTP_PORT": "465",
+    "SEALCRAFT_SMTP_SECURITY": "implicit-tls",
+    "SEALCRAFT_SMTP_USER": "fixture-user",
+    "SEALCRAFT_SMTP_PASSWORD": "fixture-only",
+    "SEALCRAFT_SENDER": "signin@example.invalid",
+    "SEALCRAFT_TEST_EMAIL": "tester@example.invalid",
+}
+STUDIO_HOST = "studio.example.org"
+SEED_LOGIN = """
+import json
+import os
+import django
+os.environ["DJANGO_SETTINGS_MODULE"] = "accounts.settings"
+django.setup()
+
+from django.contrib.auth import get_user_model
+user = get_user_model().objects.create_user(username="fixture-owner")
+print(json.dumps(studio_cookies(user)))
+"""
+
+
+def exercise_saved_designs(base_url, cookies):
+    browser = SimpleCookie(cookies)
+    headers = {
+        "Host": STUDIO_HOST,
+        "Origin": "https://" + STUDIO_HOST,
+        "X-Forwarded-Proto": "https",
+        "X-Real-IP": "192.0.2.1",
+        "Cookie": "; ".join(
+            morsel.OutputString(attrs=[]) for morsel in browser.values()
+        ),
+    }
+
+    def request(path, status, data=None):
+        body = json.dumps(data).encode() if data is not None else None
+        query = Request(base_url + path, data=body, headers=headers)
+        with urlopen(query, timeout=10) as response:
+            assert response.status == status
+            return json.load(response)
+
+    session = request("/auth/session", 200)
+    assert session["sealSession"]
+    headers.update(
+        {
+            "Content-Type": "application/json",
+            "X-CSRFToken": session["csrf"],
+            "X-Seal-Session": session["sealSession"],
+            "Idempotency-Key": str(uuid4()),
+        }
+    )
+    document = subprocess.check_output(
+        [
+            "node",
+            "-e",
+            "const C = require('./creator'), D = require('./design-file');"
+            "process.stdout.write(D.encode(C.create([], '王安'), []));",
+        ],
+        cwd=Path(__file__).resolve().parents[1] / "web",
+        text=True,
+        timeout=10,
+    )
+    design = {
+        "title": "Fixture design",
+        "englishName": "",
+        "chineseName": "",
+        "description": "",
+        "status": "draft",
+        "document": document,
+    }
+    created = request("/seals/", 201, design)
+    assert created["revision"] == 1
+    path = "/seals/" + created["id"]
+    reopened = request(path, 200)
+    assert reopened["document"] == document and reopened["title"] == design["title"]
+    updated = request(path, 200, {**design, "title": "Updated fixture", "revision": 1})
+    assert updated["revision"] == 2
+    reopened = request(path, 200)
+    assert reopened["title"] == "Updated fixture"
+    assert reopened["revision"] == 2 and reopened["document"] == document
 
 
 class ReleaseTests(unittest.TestCase):
@@ -268,6 +357,14 @@ assert get("/api/media", "key=form&kind=crop", "studio.example.org") == b"synthe
         # The mounted release must be traversable by the container service user.
         release.chmod(0o755)
         image = os.environ["SEALCRAFT_TEST_IMAGE"]
+        settings = {
+            **HOSTED_FIXTURE,
+            "RAILWAY_VOLUME_MOUNT_PATH": "/data",
+            "SEALCRAFT_DATA_ROOT": "/data/library",
+            "SEALCRAFT_ACCOUNT_DB": "/data/accounts/accounts.sqlite",
+            "SEALCRAFT_HOST": STUDIO_HOST,
+            "PORT": "8080",
+        }
         container = subprocess.check_output(
             [
                 "docker",
@@ -278,14 +375,13 @@ assert get("/api/media", "key=form&kind=crop", "studio.example.org") == b"synthe
                 "127.0.0.1::8080",
                 "--mount",
                 f"type=bind,source={release},target=/data/library,readonly",
-                "--env",
-                "RAILWAY_VOLUME_MOUNT_PATH=/data",
-                "--env",
-                "SEALCRAFT_DATA_ROOT=/data/library",
-                "--env",
-                "SEALCRAFT_HOST=studio.example.org",
-                "--env",
-                "PORT=8080",
+                "--tmpfs",
+                "/data/accounts:uid=10001,gid=10001,mode=0700",
+                *(
+                    arg
+                    for key, value in settings.items()
+                    for arg in ("--env", f"{key}={value}")
+                ),
                 image,
             ],
             text=True,
@@ -324,6 +420,16 @@ assert get("/api/media", "key=form&kind=crop", "studio.example.org") == b"synthe
         )
         with urlopen(request, timeout=5) as response:
             self.assertEqual(response.read(), self.crop.read_bytes())
+        seed = Path(__file__).with_name("seal_login.py").read_text()
+        cookies = json.loads(
+            subprocess.check_output(
+                ["docker", "exec", "-i", container, "python", "-B", "-"],
+                input=seed + SEED_LOGIN,
+                text=True,
+                timeout=15,
+            )
+        )
+        exercise_saved_designs(f"http://{address}", cookies)
 
     def test_invalid_version(self):
         with self.assertRaises(ValueError):
