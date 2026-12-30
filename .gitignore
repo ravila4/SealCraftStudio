@@ -15,6 +15,7 @@ node_modules/
 *.sqlite
 *.sqlite-*
 *.log
+AGENTS.md
 /data/
 /generated_images/
 /app/web/source-forms-pilot.*
