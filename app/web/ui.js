@@ -7,7 +7,7 @@ const en={
  moreOptions:'More options',unsaved:'Unsaved changes',
  advanced:'Edit characters',done:'Done',designFile:'Design file',about:'About',export:'Export SVG',
  style:'Style',face:'Face',layout:'Layout',finish:'Finish',
- previewPartial:'Select to load remaining forms',nextLook:'Choose a look',nextLayout:'Arrange characters',nextFinish:'Choose ink & border',viewSeal:'View seal',saveDesignShort:'Save design',editText:'Edit inscription',sourceForms:'Source forms',sourcePack:'Load source-form pack (.json)',sourceFormsHint:'Import additional local forms.',sourceLabel:'Source label',sourceLoaded:'Source forms loaded. Choose one for this character.',sourceInvalid:'Could not read this source-form pack.',sourceNoMatch:'No loaded source forms for this character.',chooseStyle:'Starting looks',resetLook:'Reset look',groupSealie:'Small Seal / Sealie',groupWenkai:'Modern Kai / WenKai',
+ previewPartial:'Select to load remaining forms',nextLook:'Choose a look',nextLayout:'Arrange characters',nextFinish:'Choose ink & border',saveDesignShort:'Save design',editText:'Edit inscription',sourceForms:'Source forms',sourcePack:'Load source-form pack (.json)',sourceFormsHint:'Import additional local forms.',sourceLabel:'Source label',sourceLoaded:'Source forms loaded. Choose one for this character.',sourceInvalid:'Could not read this source-form pack.',sourceNoMatch:'No loaded source forms for this character.',chooseStyle:'Starting looks',resetLook:'Reset look',groupSealie:'Small Seal / Sealie',groupWenkai:'Modern Kai / WenKai',
  useLocalFont:'Use your own font (.ttf or .otf)',
  'sealie-classic':'Classic Vermilion','sealie-intaglio':'Carved Intaglio','sealie-bold':'Bold Seal','sealie-slender':'Slender Fine',
  'wenkai-classic':'Modern Kai','wenkai-intaglio':'Modern Intaglio',
@@ -93,7 +93,7 @@ const zh={
  moreOptions:'更多選項',unsaved:'尚未儲存變更',
  advanced:'編輯字位',done:'完成',designFile:'設計檔',about:'關於',export:'匯出 SVG',
  style:'風格',face:'印形',layout:'章法',finish:'印樣',
- previewPartial:'選用後載入其餘字形',nextLook:'選擇風格',nextLayout:'安排字位',nextFinish:'選擇印色與邊框',viewSeal:'查看印樣',saveDesignShort:'儲存設計',editText:'編輯印文',sourceForms:'來源字形',sourcePack:'載入來源字形包 (.json)',sourceFormsHint:'匯入其他本機字形。',sourceLabel:'來源標註',sourceLoaded:'已載入來源字形，請選擇此字的字形。',sourceInvalid:'無法讀取此來源字形包。',sourceNoMatch:'目前沒有此字的來源字形。',chooseStyle:'起始風格',resetLook:'重設風格',groupSealie:'小篆 / Sealie',groupWenkai:'現代楷書 / 霞鶩文楷',
+ previewPartial:'選用後載入其餘字形',nextLook:'選擇風格',nextLayout:'安排字位',nextFinish:'選擇印色與邊框',saveDesignShort:'儲存設計',editText:'編輯印文',sourceForms:'來源字形',sourcePack:'載入來源字形包 (.json)',sourceFormsHint:'匯入其他本機字形。',sourceLabel:'來源標註',sourceLoaded:'已載入來源字形，請選擇此字的字形。',sourceInvalid:'無法讀取此來源字形包。',sourceNoMatch:'目前沒有此字的來源字形。',chooseStyle:'起始風格',resetLook:'重設風格',groupSealie:'小篆 / Sealie',groupWenkai:'現代楷書 / 霞鶩文楷',
  useLocalFont:'使用本機字型 (.ttf 或 .otf)',
  'sealie-classic':'經典朱文','sealie-intaglio':'古樸白文','sealie-bold':'厚重篆刻','sealie-slender':'清雅細朱',
  'wenkai-classic':'現代楷印','wenkai-intaglio':'現代白文',
@@ -479,8 +479,6 @@ function placementWarnings(a){
 function renderArt(){
  const a=C.layered(s,G,'main',{label:lang==='zh'?'即時印樣':'Live seal'});lastScene=a;
  $('art').innerHTML=a.svg;
- $('miniText').textContent=S.inscriptionText(s);
- $('miniShape').textContent=tr(s.shape)+' / '+familyName(fontRef());
  if(tab==='layout')renderReadingOrder();
 
  const n=s.positions.length;
@@ -551,6 +549,7 @@ function render(forceText=false){
  const whole=!!s.whole;
  for(const el of [$('inscription'),$('nameOpen'),document.querySelector('.samples'),document.querySelector('.workspace-foot'),document.querySelector('.tools-top')])if(el)el.hidden=whole;
  $('wholePanel').hidden=!whole;
+ syncEditor();
  for(const el of document.querySelectorAll('[data-panel]'))el.hidden=whole||el.dataset.panel!==tab;
  if(whole){
   const a=C.layered(s,G,'main');lastScene=a;
@@ -567,21 +566,65 @@ function render(forceText=false){
  renderPanel();
 }
 
-function setTab(k,scroll=false){
+const compactStudio=matchMedia('(max-width:799px),(max-width:959px) and (max-height:500px)');
+let panelOpen=false;
+function syncEditor(){
+ const compact=compactStudio.matches,whole=!!s.whole;
+ const editor=$('editor'),delivery=$('delivery');
+ const destination=compact?$(whole?'wholePanel':'finishPanel'):$('workspace');
+ if(delivery.parentElement!==destination){
+  if(compact)destination.prepend(delivery);
+  else destination.append(delivery);
+ }
+ editor.hidden=compact&&!whole&&!panelOpen;
+ $('panelClose').hidden=!compact||whole||!panelOpen;
+ $('workspace').classList.toggle('editing',!$('panelClose').hidden);
+ $('art').setAttribute('aria-expanded',String(!editor.hidden&&tab==='advanced'&&!whole));
+ for(const button of $('tabs').querySelectorAll('button')){
+  const active=!editor.hidden&&button.dataset.tab===tab;
+  button.setAttribute('aria-pressed',String(active));
+  button.setAttribute('aria-controls','editor');
+  if(compact)button.setAttribute('aria-expanded',String(active));
+  else button.removeAttribute('aria-expanded');
+ }
+ editor.setAttribute('aria-labelledby',whole?'wholePanelTitle':tab+'PanelTitle');
+}
+function closePanel(){
+ panelOpen=false;
+ $('localTransforms').open=false;
+ syncEditor();
+ renderArt();
+ $('tabs').querySelector('[data-tab="'+tab+'"]').focus();
+}
+$('panelClose').onclick=closePanel;
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!e.defaultPrevented&&!$('panelClose').hidden&&!document.querySelector('dialog[open],:popover-open')){
+  e.preventDefault();
+  closePanel();
+ }
+});
+compactStudio.addEventListener('change',()=>{
+ const focus=document.activeElement;
+ const actionFocused=$('delivery').contains(focus);
+ if(compactStudio.matches&&actionFocused&&!s.whole)setTab('finish');
+ else{
+  panelOpen=compactStudio.matches&&$('editor').contains(focus);
+  syncEditor();
+ }
+ if(focus===$('panelClose'))$('tabs').querySelector('[data-tab="'+tab+'"]').focus();
+ else if(actionFocused)focus.focus();
+});
+function setTab(k,focusPanel=false){
  if(s.whole)return;
  if(k==='advanced'&&tab!=='advanced')$('localTransforms').open=false;
  if(k==='style'&&tab!=='style'&&C.polarity(s)==='mixed')$('individualInk').open=true;
  tab=k;
+ panelOpen=compactStudio.matches;
  for(const el of document.querySelectorAll('[data-panel]'))el.hidden=el.dataset.panel!==k;
- for(const el of $('tabs').querySelectorAll('button'))el.setAttribute('aria-pressed',String(el.dataset.tab===k));
- $('art').setAttribute('aria-expanded',String(k==='advanced'));
+ syncEditor();
  renderArt();renderPanel();
- if(scroll)scrollToTools();
-}
-function scrollToTools(){
- if(typeof matchMedia==='function'&&matchMedia('(max-width:799px)').matches&&typeof window!=='undefined'){
-  $('tools').scrollIntoView({block:'start'});
- }
+ $('editor').scrollTop=0;
+ if(focusPanel&&compactStudio.matches)$('editor').focus({preventScroll:true});
 }
 
 function rangeHTML(scope,key,label,min,max,step,value,unit='',mult=1){
@@ -839,11 +882,14 @@ $('coverageSource').onclick=()=>{
  if(missing)s.active=missing.id;
  setTab('advanced',true);$('makerHistorical').scrollIntoView({block:'nearest'});
 };
-$('coverageEdit').onclick=()=>{$('text').focus();$('workspace').scrollIntoView?.({block:'start'})};
-$('miniBack').onclick=()=>{$('workspace').scrollIntoView?.({block:'start'});$('art').focus({preventScroll:true})};
+$('coverageEdit').onclick=()=>{if(panelOpen)closePanel();$('text').focus()};
 
 // Tabs, Face, Layout, Finish, Undo
-$('tabs').onclick=e=>{const k=getCard(e,'tab');if(k)setTab(k,false)};
+$('tabs').onclick=e=>{
+ const k=getCard(e,'tab');if(!k)return;
+ if(panelOpen&&tab===k)closePanel();
+ else setTab(k,e.detail===0);
+};
 $('art').onclick=e=>{
  if(s.whole)return;
  if(e?.detail>0&&lastScene){
@@ -1044,7 +1090,6 @@ async function commitInscription(plan,map){
   statusNote='';
   if($('matchDialog').open)$('matchDialog').close();
   render(true);
-  if(tab==='face')scrollToTools();
  }catch(err){
   if(serial===loadSerial)warnText(String(err.message||err));
  }
@@ -1061,7 +1106,6 @@ function changeText(text){
      if(S.wordRows(s)&&S.availableModes(s).includes('wide'))s.layout='wide';
     });
    }else $('text').value=S.inscriptionText(s);
-   if(tab==='face')scrollToTools();
    return;
   }
   const removedEdited=s.positions.some(q=>!Object.values(plan.forced).includes(q.id)&&C.editedOccurrence(q));
@@ -1264,11 +1308,6 @@ for(const choice of physicalOrderChoices)choice.onclick=()=>{
 $('physicalOrderClose').onclick=$('physicalOrderDone').onclick=()=>physicalOrderDialog.close();
 physicalOrderDialog.addEventListener('close',()=>$('physicalOrderOpen').focus({preventScroll:true}));
 
-const deliveryBar=document.querySelector('.delivery');
-new ResizeObserver(()=>{
- deliveryBar.closest('.studio').style.setProperty('--delivery-height',Math.ceil(deliveryBar.getBoundingClientRect().height)+'px');
-}).observe(deliveryBar,{box:'border-box'});
-
 function downloadFile(content,type,name){
  const url=URL.createObjectURL(new Blob([content],{type})),a=document.createElement('a');
  a.href=url;a.download=name;try{a.click()}finally{setTimeout(()=>URL.revokeObjectURL(url),1000)}
@@ -1340,7 +1379,7 @@ function startNewSeal(){
  syncUnpinnedPositions(s);
  gesture=null;drag=null;pending=null;choices={};statusNote='';
  $('saveQuickStatus').hidden=true;$('newSealDialog').close();
- tab='face';setTab('face');render(true);
+ tab='face';panelOpen=false;render(true);
  designBaseline=JSON.stringify(s);updateDesignDirty();
  $('text').focus();
 }

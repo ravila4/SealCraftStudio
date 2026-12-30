@@ -12,7 +12,7 @@ async function main() {
   const executablePath = process.env.SEALCRAFT_BROWSER_EXECUTABLE;
   const browser = await playwright[browserName].launch({executablePath});
   try {
-    const context = await browser.newContext({viewport:{width:1280,height:900},acceptDownloads:true});
+    const context = await browser.newContext({viewport:{width:1280,height:900},hasTouch:true,acceptDownloads:true});
     const remote = [], errors = [], requests = [], downloads = [];
     await context.route(/^https?:/, route => {
       remote.push(route.request().url());
@@ -135,29 +135,87 @@ async function main() {
     await wait(async()=>!await el('designDialog').isVisible(),'Saved design did not reopen');
     assert.equal(await page.evaluate(()=>C.artworkSVG(s,G,false,globalThis.SealUnicodeNotice)),artwork);
 
-    // Measure the fixed action area at narrow widths after layout has settled.
-    const measureFooter = async (width,height,language,feedback) => {
+    const reachable = async locator => {
+      await locator.scrollIntoViewIfNeeded();
+      assert(await locator.evaluate(node=>{
+        const r=node.getBoundingClientRect();
+        return r.width>0 && r.height>0 && r.top>=0 && r.bottom<=innerHeight+1 &&
+          [r.top+3,r.bottom-3].every(y=>node.contains(document.elementFromPoint(r.x+r.width/2,y)));
+      }),String(locator));
+    };
+    const fits = async phone => {
+      assert(await page.evaluate(phone=>{
+        const art=$('art').getBoundingClientRect(), tabs=$('tabs').getBoundingClientRect();
+        return document.documentElement.scrollHeight<=innerHeight &&
+          document.documentElement.scrollWidth<=innerWidth &&
+          art.top>=document.querySelector('header').getBoundingClientRect().bottom &&
+          art.bottom<=innerHeight && art.height>=80 &&
+          $('art').contains(document.elementFromPoint(art.x+art.width/2,art.y+art.height/2)) &&
+          (!phone || (tabs.bottom<=innerHeight && tabs.top>=innerHeight-100)) &&
+          [...document.querySelectorAll('.studio,.workspace,#editor,.tabs button,.delivery')]
+            .every(e=>e.scrollWidth<=e.clientWidth+1);
+      },phone),JSON.stringify(page.viewportSize()));
+    };
+    for(const [width,height] of [[320,568],[390,844],[667,320],[844,390],[320,360],[320,320]]){
       await page.setViewportSize({width,height});
-      await wait(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Horizontal overflow');
-      await wait(()=>page.evaluate(()=>Math.abs(parseFloat(getComputedStyle(document.querySelector('.studio')).paddingBottom)-Math.ceil(document.querySelector('.delivery').getBoundingClientRect().height)-12)<1),'Mobile footer reservation did not match its rendered height');
-      await page.evaluate(()=>document.querySelector('.studio').scrollTo(0,document.querySelector('.studio').scrollHeight));
-      const geometry = await page.evaluate(() => {
-        const delivery=document.querySelector('.delivery'), footer=delivery.getBoundingClientRect();
-        const panel=document.querySelector('[data-panel]:not([hidden])').getBoundingClientRect();
-        const reset=$('finishReset'), finalControl=reset.getBoundingClientRect();
-        const points=[[finalControl.left+finalControl.width/2,finalControl.top+finalControl.height/2],
-          [finalControl.left+4,finalControl.top+4],[finalControl.right-4,finalControl.bottom-4]];
-        return {height:footer.height, padding:parseFloat(getComputedStyle(document.querySelector('.studio')).paddingBottom),
-          footerTop:footer.top, footerBottom:footer.bottom, panelBottom:panel.bottom, finalControlBottom:finalControl.bottom,
-          finalControlTop:finalControl.top,finalControlLeft:finalControl.left,finalControlRight:finalControl.right,
-          reachable:points.every(([x,y])=>reset.contains(document.elementFromPoint(x,y))),viewport:innerHeight,width:innerWidth};
-      });
-      assert(geometry.padding>=Math.ceil(geometry.height)+12,JSON.stringify(geometry));
-      assert(geometry.finalControlBottom<=geometry.footerTop+1 && geometry.panelBottom<=geometry.footerTop+1,JSON.stringify(geometry));
-      assert(geometry.footerBottom<=geometry.viewport+1,JSON.stringify(geometry));
-      assert(geometry.finalControlTop>=0 && geometry.finalControlBottom<=geometry.viewport && geometry.finalControlLeft>=0 && geometry.finalControlRight<=geometry.width,JSON.stringify(geometry));
-      assert(geometry.reachable,`Finish reset is obscured: ${JSON.stringify(geometry)}`);
-      console.log(`${language} ${width}×${height} ${feedback}: footer ${geometry.height.toFixed(1)}px, padding ${geometry.padding.toFixed(1)}px`);
+      await el('editor').waitFor({state:'hidden',timeout:1500});
+      await fits(true);
+      for(const key of ['face','advanced','layout','style','finish']){
+        const button=page.locator('[data-tab='+key+']');
+        await button.tap();
+        assert(await el(key+'Panel').isVisible());
+        assert.equal(await trigger.isVisible(),key==='finish');
+        await el('editor').evaluate(e=>e.scrollTop=e.scrollHeight);
+        await fits(true);
+        await reachable(button);
+      }
+      await page.keyboard.press('Escape');
+      assert(!await trigger.isVisible());
+      assert.equal(await page.evaluate(()=>document.activeElement.dataset.tab),'finish');
+      await page.keyboard.press('Enter');
+      await focused('editor');
+      await page.keyboard.press('Tab');
+      await focused('saveQuick');
+      await reachable(el('panelClose'));
+      await click('panelClose');
+      assert(!await trigger.isVisible());
+      await tab('layout');
+      await tab('layout');
+      assert(!await el('layoutPanel').isVisible());
+    }
+    for(const [width,height] of [[800,600],[1024,480],[1440,900]]){
+      await page.setViewportSize({width,height});
+      await trigger.waitFor();
+      assert(await el('workspace').locator('#exportOpen').isVisible());
+      await fits(false);
+      await reachable(trigger);
+    }
+    await tab('style');
+    await el('exportOpen').focus();
+    await page.setViewportSize({width:375,height:667});
+    await el('panelClose').waitFor();
+    assert(await el('finishPanel').isVisible());
+    await focused('exportOpen');
+    await page.keyboard.press('Enter');
+    await focused('exportClose');
+    await page.keyboard.press('Escape');
+    await focused('exportOpen');
+    await page.keyboard.press('Escape');
+    assert(!await trigger.isVisible());
+    await el('art').tap();
+    assert(await el('advancedPanel').isVisible());
+    assert(await el('guide').isVisible());
+    await page.keyboard.press('Escape');
+    assert(!await el('guide').isVisible());
+    await page.setViewportSize({width:1280,height:900});
+    await trigger.waitFor();
+    const measureFinish = async (width,height) => {
+      await page.setViewportSize({width,height});
+      await page.waitForFunction(()=>$('finishPanel').contains($('delivery')));
+      if(!await el('finishPanel').isVisible())await tab('finish');
+      await reachable(trigger);
+      await reachable(el('finishReset'));
+      await fits(true);
     };
     for(const language of ['en','zh']) {
       await page.setViewportSize({width:1280,height:900});
@@ -168,22 +226,22 @@ async function main() {
       await el('text').fill('王安');
       await click('saveQuick');
       assert.match(await el('saveQuickStatus').innerText(),language==='en'?/Apply your typed inscription/:/請先套用/);
-      for(const [width,height] of [[390,844],[360,740],[320,568]]) await measureFooter(width,height,language,'draft feedback');
+      for(const [width,height] of [[390,844],[360,740],[320,568]]) await measureFinish(width,height);
       await page.setViewportSize({width:1280,height:900});
       await el('text').fill('大吉');
       await download('saveQuick');
       assert.match(await el('saveQuickStatus').innerText(),language==='en'?/download started/:/已開始下載/);
-      for(const [width,height] of [[390,844],[360,740],[320,568]]) await measureFooter(width,height,language,'save feedback');
+      for(const [width,height] of [[390,844],[360,740],[320,568]]) await measureFinish(width,height);
       await el('saveQuickStatus').evaluate(node=>node.style.fontSize='34px');
       assert(await el('saveQuickStatus').evaluate(node=>node.getBoundingClientRect().height>parseFloat(getComputedStyle(node).lineHeight)*1.5));
-      await measureFooter(320,568,language,'wrapped large-text save feedback');
+      await measureFinish(320,568);
       await el('saveQuickStatus').evaluate(node=>node.style.removeProperty('font-size'));
       await adjustWear();
       await click('undo');
       // Changing a tab is harmless; reset the feedback via an actual editor action.
       await click('variation');
       assert(!await el('saveQuickStatus').isVisible());
-      for(const [width,height] of [[390,844],[360,740],[320,568]]) await measureFooter(width,height,language,'no feedback');
+      for(const [width,height] of [[390,844],[360,740],[320,568]]) await measureFinish(width,height);
       await page.setViewportSize({width:320,height:360});
       const before = await snapshot();
       await trigger.click();

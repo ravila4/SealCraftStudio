@@ -68,17 +68,14 @@ def navigation(browser, origin):
         page.set_viewport_size({"width": width, "height": height})
         trigger = page.locator("#navTrigger")
         trigger.wait_for(state="visible" if width < 960 else "hidden")
-        page.evaluate("""() => {
-            const studio = document.querySelector('.studio');
-            studio.scrollTop = studio.scrollHeight;
-            const tools = document.querySelector('#tools');
-            tools.scrollTop = tools.scrollHeight;
-        }""")
+        if width < 800 and not page.locator("#editor").is_visible():
+            page.click('[data-tab="face"]')
+        page.locator("#editor").evaluate("e => e.scrollTop = e.scrollHeight")
         assert page.evaluate("""() => {
             const header = document.querySelector('header');
             const art = document.querySelector('#art').getBoundingClientRect();
             return header.getBoundingClientRect().top === 0 &&
-                (innerWidth < 800 || art.bottom <= innerHeight) &&
+                art.top >= header.getBoundingClientRect().bottom && art.bottom <= innerHeight &&
                 document.documentElement.scrollHeight <= innerHeight &&
                 document.documentElement.scrollWidth <= innerWidth &&
                 header.scrollWidth <= innerWidth &&
@@ -105,7 +102,13 @@ def exercise(browser, origin, chinese, key, width):
     context, page, errors, wait = studio(browser, origin, key, width)
 
     def click(name):
+        if name in ("saveQuick", "exportOpen") and not page.locator("#" + name).is_visible():
+            page.click('[data-tab="finish"]')
         page.locator("#" + name).click()
+
+    def inscription():
+        if page.locator("#panelClose").is_visible():
+            click("panelClose")
 
     def nav(name):
         if width < 800:
@@ -124,7 +127,9 @@ def exercise(browser, origin, chinese, key, width):
     click("sealsClose")
     page.fill("#text", "安王")
     click("saveQuick")
+    assert page.inner_text("#saveQuick") == ("儲存至我的印章" if chinese else "Save to My Seals")
     assert page.input_value("#text") == "安王" and page.evaluate("designIsDirty()")
+    inscription()
     page.press("#text", "Enter")
     wait("s.inscriptionText==='安王'")
     click("saveQuick")
@@ -171,6 +176,7 @@ def exercise(browser, origin, chinese, key, width):
     assert page.locator(".saved-card").evaluate("e=>e===document.activeElement")
     click("sealsClose")
     # A stale tab sees a conflict and can save a separate copy.
+    inscription()
     page.fill("#text", "王王")
     page.press("#text", "Enter")
     click("matchApply")
@@ -208,6 +214,7 @@ def exercise(browser, origin, chinese, key, width):
     page.keyboard.press("Escape")
     click("undo")
     assert page.evaluate("savedSeals.current()?.title") == "Fox"
+    inscription()
     page.fill("#text", "未套用")
     page.once("dialog", lambda dialog: dialog.dismiss())
     click("accountOpen")

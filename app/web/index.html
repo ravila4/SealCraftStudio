@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: blob:; connect-src 'self' https://api.mymemory.translated.net; base-uri 'none'; object-src 'none'; form-action 'none'">
 <title>SealCraft — Seal Studio</title>
 <link rel="icon" type="image/svg+xml" href="logo.svg">
@@ -48,13 +48,14 @@
 
 <main class="studio">
  <section class="workspace" aria-label="Seal preview" id="workspace">
+  <div class="entry">
   <div class="inscription-head">
-   <div>
-    <h1 data-t="title">Craft your seal</h1>
-   </div>
+   <h1 data-t="title">Craft your seal</h1>
+   <button type="button" id="panelClose" class="quiet" data-t="done" hidden>Done</button>
    <div class="workspace-actions"><button id="newSeal" class="quiet" type="button" data-t="newSeal">New seal</button><button id="undo" class="quiet" type="button" data-t="undo" disabled>Undo</button></div>
   </div>
 
+  <div class="fields">
   <form id="inscription" class="inscription-form">
    <label class="inscription-label" for="text" data-t="inscription">Name or inscription</label>
    <div class="inscription-entry"><input id="text" maxlength="64" value="王安" autocomplete="off" spellcheck="false">
@@ -69,15 +70,8 @@
    <button type="button" data-sample="青山依舊在幾度夕陽紅">青山依舊在幾度夕陽紅</button>
   </div>
 
-  <p id="loadStatus" class="hint" role="status" hidden></p>
-
-  <div class="seal-board">
-   <button id="art" class="art" type="button" aria-label="Tap a character on the seal to edit it" aria-controls="advancedPanel"></button>
-   <div id="guide" class="guide" hidden></div>
-   <div class="paper-note" id="status" role="status"></div>
   </div>
-
-  <div class="move-action"><button id="moveCharacters" class="quiet" type="button" aria-pressed="false" aria-controls="guide" data-t="moveCharacters">Move characters</button></div>
+  <p id="loadStatus" class="hint" role="status" hidden></p>
 
   <div id="coverageBar" class="action-bar" hidden>
    <p id="coverageMsg" role="status"></p>
@@ -96,13 +90,28 @@
   </div>
 
   <p id="error" class="warning" role="alert" hidden></p>
+  </div>
+  <div class="seal-board">
+   <button id="art" class="art" type="button" aria-label="Tap a character on the seal to edit it" aria-controls="advancedPanel"></button>
+   <div id="guide" class="guide" hidden></div>
+   <div class="paper-note" id="status" role="status"></div>
+  </div>
+
+  <div class="move-action"><button id="moveCharacters" class="quiet" type="button" aria-pressed="false" aria-controls="guide" data-t="moveCharacters">Move characters</button></div>
+
+  <div class="delivery" id="delivery">
+   <button id="saveQuick" type="button" class="quiet" data-t="saveDesignShort">Save design</button>
+   <button id="exportOpen" type="button" class="primary" data-t="export">Export SVG</button>
+   <button id="physicalOrderOpen" type="button" class="physical-order-entry" aria-haspopup="dialog" aria-controls="physicalOrderDialog">
+    <strong data-t="physicalOrder">Order a physical seal</strong>
+    <small data-t="physicalOrderComingSoon">Coming soon from SYUSIK</small>
+   </button>
+   <p id="saveQuickStatus" role="status" hidden></p>
+  </div>
  </section>
 
  <section class="tools" id="tools" aria-label="Design controls">
   <div class="tools-top">
-   <button type="button" id="miniBack" class="mini-preview" data-role="seal-preview">
-    <span class="mini-copy"><strong id="miniText"></strong><small id="miniShape"></small></span><span data-t="viewSeal">View seal</span>
-   </button>
   <div class="tabs" role="group" aria-label="Design tools" id="tabs">
    <button type="button" data-tab="face" aria-pressed="true" data-t="face">Face</button>
    <button id="advanced" type="button" data-tab="advanced" aria-pressed="false" data-t="characters">Characters</button>
@@ -112,8 +121,9 @@
   </div>
   </div>
 
+  <div id="editor" role="region" tabindex="-1">
   <section id="facePanel" class="panel" data-panel="face">
-   <div class="panel-head"><h2 data-t="chooseFace">Choose a face</h2></div>
+   <div class="panel-head"><h2 id="facePanelTitle" data-t="chooseFace">Choose a face</h2></div>
    <div id="shapes" class="choice-grid shape-grid"></div>
    <button id="customOpen" type="button" class="quiet custom-upload" data-t="uploadCustom">Upload custom…</button>
    <form id="dimensionsForm" class="dimensions">
@@ -138,7 +148,7 @@
   </section>
 
   <section id="layoutPanel" class="panel" data-panel="layout" hidden>
-   <div class="panel-head"><h2 data-t="chooseLayout">Arrange characters</h2></div>
+   <div class="panel-head"><h2 id="layoutPanelTitle" data-t="chooseLayout">Arrange characters</h2></div>
    <div id="layouts" class="choice-grid layout-grid"></div>
    <p id="contourNote" class="hint" data-t="contourNote" hidden>Shape-following layouts reshape the character outlines for this seal. These are modern design adaptations.</p>
    <label class="field">
@@ -169,7 +179,7 @@
   </section>
 
   <section id="stylePanel" class="panel" data-panel="style" hidden>
-   <div class="panel-head"><h2 data-t="polarityTitle">Ink polarity</h2></div>
+   <div class="panel-head"><h2 id="stylePanelTitle" data-t="polarityTitle">Ink polarity</h2></div>
    <div id="polarities" class="choice-grid polarity-grid"></div>
    <details id="individualInk"><summary data-t="individualInk">Individual character ink</summary><div id="occurrenceInk" class="occurrence-ink"></div></details>
    <div class="panel-head stroke-style-head"><h2 data-t="chooseStyle">Stroke style</h2></div>
@@ -178,7 +188,7 @@
   </section>
 
   <section id="finishPanel" class="panel" data-panel="finish" hidden>
-   <div class="panel-head"><h2 data-t="chooseFinish">Texture &amp; wear</h2></div>
+   <div class="panel-head"><h2 id="finishPanelTitle" data-t="chooseFinish">Texture &amp; wear</h2></div>
    <div id="finishControls"></div>
    <div class="button-row">
     <button id="variation" type="button" class="quiet" data-t="variation">New variation</button>
@@ -188,7 +198,7 @@
 
   <section id="advancedPanel" class="panel advanced-panel" data-panel="advanced" hidden>
    <div class="panel-head">
-    <h2 data-t="advanced">Edit characters</h2>
+    <h2 id="advancedPanelTitle" data-t="advanced">Edit characters</h2>
    </div>
    <div id="fontFamilyBlock">
     <div class="comparison-head"><h3 data-t="fontFamily">Font for the inscription</h3><button id="fontPositionOpen" type="button" class="quiet" data-t="addLocalFont">Add local font</button></div>
@@ -226,20 +236,12 @@
    </div>
   </section>
   <section id="wholePanel" class="panel" hidden>
-   <h2 data-t="wholeAsset">Whole source asset</h2>
+   <h2 id="wholePanelTitle" data-t="wholeAsset">Whole source asset</h2>
    <p id="wholeTitle"></p>
    <button id="wholeSource" type="button" class="quiet" data-t="details">Details</button>
    <p class="hint" data-t="wholeHint">The original impression is one editable vector path, including its existing border.</p>
    <div class="button-row"><button id="wholeBrowse" class="quiet" data-t="impressions">Seal impressions</button></div>
   </section>
-  <div class="delivery">
-   <button id="saveQuick" type="button" class="quiet" data-t="saveDesignShort">Save design</button>
-   <button id="exportOpen" type="button" class="primary" data-t="export">Export SVG</button>
-   <button id="physicalOrderOpen" type="button" class="physical-order-entry" aria-haspopup="dialog" aria-controls="physicalOrderDialog">
-    <strong data-t="physicalOrder">Order a physical seal</strong>
-    <small data-t="physicalOrderComingSoon">Coming soon from SYUSIK</small>
-   </button>
-   <p id="saveQuickStatus" role="status" hidden></p>
   </div>
  </section>
 </main>
