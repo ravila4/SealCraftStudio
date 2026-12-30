@@ -67,7 +67,7 @@ def email_enabled():
 
 @require_GET
 def session(request):
-    if settings.HOSTED_TEST and (
+    if settings.HOSTED_LOGIN and (
         not request.browser.session_key or not request.session.session_key
     ):
         limited = ratelimit.consume_or_429(

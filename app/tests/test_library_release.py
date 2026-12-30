@@ -19,8 +19,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from library_release import build, verify
 
 
-HOSTED_FIXTURE = {
-    "SEALCRAFT_LOGIN_MODE": "hosted-test",
+PRODUCTION_FIXTURE = {
+    "SEALCRAFT_LOGIN_MODE": "production",
     "SEALCRAFT_SECRET_KEY": "fixture-only",
     "SEALCRAFT_GOOGLE_ID": "fixture-id",
     "SEALCRAFT_GOOGLE_SECRET": "fixture-only",
@@ -30,9 +30,13 @@ HOSTED_FIXTURE = {
     "SEALCRAFT_SMTP_USER": "fixture-user",
     "SEALCRAFT_SMTP_PASSWORD": "fixture-only",
     "SEALCRAFT_SENDER": "signin@example.invalid",
-    "SEALCRAFT_TEST_EMAIL": "tester@example.invalid",
 }
-STUDIO_HOST = "studio.example.org"
+STUDIO_HOST = "sealcraft.studio"
+STUDIO_HEADERS = {
+    "Host": STUDIO_HOST,
+    "X-Forwarded-Proto": "https",
+    "X-Real-IP": "192.0.2.1",
+}
 SEED_LOGIN = """
 import json
 import os
@@ -49,10 +53,8 @@ print(json.dumps(studio_cookies(user)))
 def exercise_saved_designs(base_url, cookies):
     browser = SimpleCookie(cookies)
     headers = {
-        "Host": STUDIO_HOST,
+        **STUDIO_HEADERS,
         "Origin": "https://" + STUDIO_HOST,
-        "X-Forwarded-Proto": "https",
-        "X-Real-IP": "192.0.2.1",
         "Cookie": "; ".join(
             morsel.OutputString(attrs=[]) for morsel in browser.values()
         ),
@@ -358,7 +360,7 @@ assert get("/api/media", "key=form&kind=crop", "studio.example.org") == b"synthe
         release.chmod(0o755)
         image = os.environ["SEALCRAFT_TEST_IMAGE"]
         settings = {
-            **HOSTED_FIXTURE,
+            **PRODUCTION_FIXTURE,
             "RAILWAY_VOLUME_MOUNT_PATH": "/data",
             "SEALCRAFT_DATA_ROOT": "/data/library",
             "SEALCRAFT_ACCOUNT_DB": "/data/accounts/accounts.sqlite",
@@ -411,12 +413,12 @@ assert get("/api/media", "key=form&kind=crop", "studio.example.org") == b"synthe
                     )
                     self.fail(f"Container did not become healthy: {logs.stderr}")
                 time.sleep(1)
-        request = Request(f"http://{address}/", headers={"Host": "studio.example.org"})
+        request = Request(f"http://{address}/", headers=STUDIO_HEADERS)
         with urlopen(request, timeout=5) as response:
             self.assertIn(b"SealCraft", response.read())
         request = Request(
             f"http://{address}/api/media?key=form&kind=crop",
-            headers={"Host": "studio.example.org"},
+            headers=STUDIO_HEADERS,
         )
         with urlopen(request, timeout=5) as response:
             self.assertEqual(response.read(), self.crop.read_bytes())

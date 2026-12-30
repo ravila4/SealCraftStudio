@@ -31,7 +31,7 @@ GOOGLE_KEYS = "https://www.googleapis.com/oauth2/v3/certs"
 
 def enabled():
     return bool(
-        (settings.LOCAL_LOGIN or settings.HOSTED_TEST)
+        (settings.LOCAL_LOGIN or settings.HOSTED_LOGIN)
         and settings.GOOGLE_ACCEPTANCE
         and settings.GOOGLE_CLIENT_ID
         and settings.GOOGLE_SECRET

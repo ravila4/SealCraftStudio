@@ -118,7 +118,12 @@ def test_hosted_startup_requires_explicit_library(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize(
     "mode,digest",
-    [("private-test", None), ("private-test", "invalid"), ("hosted-test", "0" * 64)],
+    [
+        ("private-test", None),
+        ("private-test", "invalid"),
+        ("hosted-test", "0" * 64),
+        ("production", "0" * 64),
+    ],
 )
 def test_gate_configuration_fails_closed(tmp_path, monkeypatch, mode, digest):
     monkeypatch.setenv("SEALCRAFT_HOST", "studio.example.org")
@@ -142,9 +147,13 @@ def test_gate_configuration_fails_closed(tmp_path, monkeypatch, mode, digest):
         ("private-test", "0" * 64, "private-test-manifest"),
         ("hosted-test", "0" * 64, "requires private-test"),
         ("disabled", "0" * 64, "requires private-test"),
+        ("production", "0" * 64, "requires private-test"),
+        ("production", None, "/manifest.json"),
     ],
 )
-def test_startup_requires_correct_private_payload_configuration(tmp_path, monkeypatch, mode, pin, error):
+def test_startup_requires_correct_private_payload_configuration(
+    tmp_path, monkeypatch, mode, pin, error
+):
     monkeypatch.setenv("SEALCRAFT_HOST", "studio.example.org")
     monkeypatch.setenv("RAILWAY_VOLUME_MOUNT_PATH", str(tmp_path))
     monkeypatch.setenv("SEALCRAFT_DATA_ROOT", str(tmp_path))
@@ -160,7 +169,26 @@ def test_startup_requires_correct_private_payload_configuration(tmp_path, monkey
         railway_app.create_application()
 
 
-@pytest.mark.parametrize("check", ["throttle", "connections", "private"])
+def test_production_rejects_private_payload(tmp_path, monkeypatch):
+    from private_library import build
+    from test_private_library import make_data
+
+    output = tmp_path / "volume"
+    output.mkdir()
+    payload = build(make_data(tmp_path / "input"), output, "fixture", "fixture")
+    monkeypatch.setenv("SEALCRAFT_HOST", "sealcraft.studio")
+    monkeypatch.setenv("RAILWAY_VOLUME_MOUNT_PATH", str(output))
+    monkeypatch.setenv("SEALCRAFT_DATA_ROOT", str(payload))
+    monkeypatch.setenv("SEALCRAFT_LOGIN_MODE", "production")
+    monkeypatch.delenv("SEALCRAFT_PRIVATE_GATE_SHA256", raising=False)
+    monkeypatch.delenv("SEALCRAFT_PRIVATE_MANIFEST_SHA256", raising=False)
+    monkeypatch.setattr(railway_app.library, "DATA_ROOT", payload)
+
+    with pytest.raises(FileNotFoundError, match="/manifest.json"):
+        railway_app.create_application()
+
+
+@pytest.mark.parametrize("check", ["throttle", "connections", "private", "production"])
 def test_hosted_login_uses_persistent_database_and_https(tmp_path, check):
     import os
     import subprocess
@@ -199,6 +227,34 @@ def test_hosted_login_uses_persistent_database_and_https(tmp_path, check):
         env["SEALCRAFT_PRIVATE_MANIFEST_SHA256"] = pin(release)
         env["SEALCRAFT_LOGIN_MODE"] = "private-test"
         env["SEALCRAFT_PRIVATE_GATE_SHA256"] = sha256(b"1" * 64).hexdigest()
+    elif check == "production":
+        import json
+        from library_release import build
+        from test_private_library import make_data
+
+        data = make_data(tmp_path / "input")
+        review = tmp_path / "review.json"
+        review.write_text(
+            json.dumps(
+                {
+                    source: {
+                        "rights": rights,
+                        "approval": "fixture only",
+                        "notice": "synthetic fixture",
+                    }
+                    for source, rights in (
+                        ("codh-fixture", "fixture terms"),
+                        ("whole-fixture", "Unverified"),
+                    )
+                }
+            )
+        )
+        release = build(data, review, tmp_path, "v1", "fixture")
+        env["SEALCRAFT_LOGIN_MODE"] = "production"
+        env["SEALCRAFT_HOST"] = "sealcraft.studio"
+        env.pop("SEALCRAFT_TEST_EMAIL", None)
+        env.pop("SEALCRAFT_PRIVATE_GATE_SHA256", None)
+        env.pop("SEALCRAFT_PRIVATE_MANIFEST_SHA256", None)
     else:
         release.mkdir()
     env["SEALCRAFT_DATA_ROOT"] = str(release)
@@ -220,7 +276,7 @@ from django.db import connections
 from django.test import override_settings
 from railway_app import create_application
 
-if sys.argv[1] == 'private':
+if sys.argv[1] in {'private', 'production'}:
     app = create_application()
 else:
     with patch('railway_app.verify'):
@@ -230,10 +286,13 @@ if sys.argv[1] == 'connections':
     sys.exit(0)
 from django.contrib.sessions.models import Session
 
+HOST = os.environ['SEALCRAFT_HOST']
+ORIGIN = 'https://' + HOST
+
 def get(path, secure=True, **overrides):
     env = {}
     setup_testing_defaults(env)
-    env.update(PATH_INFO=path, HTTP_HOST='studio.example.org')
+    env.update(PATH_INFO=path, HTTP_HOST=HOST)
     if secure:
         env.update(HTTP_X_FORWARDED_PROTO='https', HTTP_X_REAL_IP='192.0.2.1')
     env.update(overrides)
@@ -241,7 +300,7 @@ def get(path, secure=True, **overrides):
     body = b''.join(app(env, lambda status, headers: result.append((status, headers))))
     return *result[0], body
 
-def submit(path, form, origin='https://studio.example.org', **headers):
+def submit(path, form, origin=ORIGIN, **headers):
     body = urlencode(form).encode()
     return get(path, REQUEST_METHOD='POST', HTTP_ORIGIN=origin,
                CONTENT_LENGTH=str(len(body)),
@@ -264,6 +323,117 @@ def current_email(browser, headers):
     status, _, body = get('/auth/session', HTTP_COOKIE=cookie_string(cookies))
     assert status == '200 OK'
     return json.loads(body)['email']
+
+if sys.argv[1] == 'production':
+    import subprocess
+    from uuid import uuid4
+
+    for path in ('/', '/api/catalog', '/api/media', '/auth/session'):
+        assert get(path, False)[0].startswith('403 '), path
+        assert get(path, HTTP_X_REAL_IP='invalid')[0].startswith('403 '), path
+    assert get('/', HTTP_HOST='other.example.org')[0].startswith('403 ')
+    assert get('/healthz', False, HTTP_HOST='healthcheck.railway.app')[0] == '200 OK'
+    assert get('/_acceptance')[0].startswith('404 ')
+    assert b'SealCraft' in get('/')[2]
+    for query, key in (('reading=王', 'form'), ('kind=impressions&reading=王', 'whole:1')):
+        status, _, body = get('/api/catalog', QUERY_STRING=query)
+        assert status == '200 OK', body
+        assert [item['key'] for item in json.loads(body)['items']] == [key]
+    assert get('/seals/')[0].startswith('401 ')
+
+    def anonymous():
+        status, headers, body = get('/auth/session')
+        assert status == '200 OK', body
+        session = json.loads(body)
+        assert session['providers'] == {'email': True, 'google': True}
+        assert session['email'] is None
+        assert dict(headers)['Strict-Transport-Security'] == 'max-age=31536000'
+        cookies = cookies_from(headers)
+        assert cookies
+        assert all(c['secure'] and c['httponly'] and c['samesite'] == 'Lax'
+                   for c in cookies.values())
+        return cookies, session['csrf']
+
+    def email_login(email):
+        cookies, csrf = anonymous()
+        form = {'csrfmiddlewaretoken': csrf, 'email': email}
+        browser = cookie_string(cookies)
+        assert submit('/auth/email', form, 'https://outside.example', HTTP_COOKIE=browser)[0].startswith('403 ')
+        with patch('allauth.account.adapter.DefaultAccountAdapter.generate_login_code',
+                   return_value='246802'), patch('accounts.smtp.SignInBackend.send_messages',
+                                                 return_value=1) as deliver:
+            status, _, body = submit('/auth/email', form, HTTP_COOKIE=browser)
+            assert status == '200 OK', (status, body)
+            deliver.assert_called_once()
+        form.update(code='246802', challenge=json.loads(body)['challenge'])
+        status, headers, body = submit('/auth/verify', form, HTTP_COOKIE=browser)
+        assert status == '200 OK', (status, body)
+        cookies.update(cookies_from(headers))
+        return cookies
+
+    first = email_login('first@example.org')
+    second = email_login('second@example.org')
+    google, csrf = anonymous()
+    status, _, body = submit('/auth/google', {'csrfmiddlewaretoken': csrf},
+                             HTTP_COOKIE=cookie_string(google))
+    assert status == '200 OK', body
+    params = parse_qs(urlsplit(json.loads(body)['url']).query)
+    assert params['redirect_uri'] == ['https://sealcraft.studio/auth/google/callback']
+    with patch('accounts.google.exchange', return_value={
+        'sub': 'fixture-google', 'email': 'google@example.org',
+    }):
+        status, headers, body = get('/auth/google/callback', HTTP_COOKIE=cookie_string(google),
+                                     QUERY_STRING=urlencode({'state': params['state'][0],
+                                                             'code': 'fixture-code'}))
+        assert status == '200 OK', body
+        assert dict(headers)['Referrer-Policy'] == 'no-referrer'
+        google.update(cookies_from(headers))
+
+    def identity(cookies, email):
+        browser = cookie_string(cookies)
+        status, _, body = get('/auth/session', HTTP_COOKIE=browser)
+        assert status == '200 OK', body
+        session = json.loads(body)
+        assert session['email'] == email
+        return {'HTTP_COOKIE': browser, 'HTTP_X_CSRFTOKEN': session['csrf'],
+                'HTTP_X_SEAL_SESSION': session['sealSession']}
+
+    first = identity(first, 'first@example.org')
+    second = identity(second, 'second@example.org')
+    google = identity(google, 'google@example.org')
+    document = subprocess.check_output(
+        ['node', '-e', "const C=require('./creator'), D=require('./design-file');"
+         "process.stdout.write(D.encode(C.create([],'王'),[]));"],
+        cwd='web', text=True, timeout=10,
+    )
+    design = {'title': 'Fixture design', 'englishName': '', 'chineseName': '',
+              'description': '', 'status': 'draft', 'document': document}
+
+    def save(path, form, auth):
+        raw = json.dumps(form).encode()
+        return get(path, REQUEST_METHOD='POST', HTTP_ORIGIN=ORIGIN, **auth,
+                   HTTP_IDEMPOTENCY_KEY=str(uuid4()), CONTENT_TYPE='application/json',
+                   CONTENT_LENGTH=str(len(raw)), **{'wsgi.input': BytesIO(raw)})
+
+    assert save('/seals/', design, {**first, 'HTTP_X_CSRFTOKEN': ''})[0].startswith('403 ')
+    status, _, body = save('/seals/', design, first)
+    assert status.startswith('201 '), (status, body)
+    path = '/seals/' + json.loads(body)['id']
+    assert json.loads(get(path, **first)[2])['document'] == document
+    for other in (second, google):
+        assert json.loads(get('/seals/', **other)[2])['items'] == []
+        assert get(path, **other)[0].startswith('404 ')
+        assert save(path, {**design, 'revision': 1}, other)[0].startswith('404 ')
+    status, _, body = save(path, {**design, 'revision': 1, 'title': 'Updated'}, first)
+    assert status == '200 OK' and json.loads(body)['revision'] == 2
+    assert json.loads(get(path, **first)[2])['title'] == 'Updated'
+    with override_settings(ACCOUNT_RATE_LIMITS={'session_bootstrap': '1/m/ip'}):
+        ip = '192.0.2.77'
+        assert get('/auth/session', HTTP_X_REAL_IP=ip)[0] == '200 OK'
+        count = Session.objects.count()
+        assert get('/auth/session', HTTP_X_REAL_IP=ip)[0].startswith('429 ')
+        assert Session.objects.count() == count
+    sys.exit(0)
 
 gate_cookie = ''
 if sys.argv[1] == 'private':

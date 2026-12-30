@@ -20,15 +20,17 @@ ROOT = Path(__file__).resolve().parents[2]
 LOCAL_LOGIN = os.environ.get("SEALCRAFT_LOCAL_LOGIN") == "1"
 mode = os.environ.get("SEALCRAFT_LOGIN_MODE", "disabled")
 HOSTED_TEST = mode in ("hosted-test", "private-test") and not LOCAL_LOGIN
-GOOGLE_ACCEPTANCE = HOSTED_TEST or mode in ("google-acceptance", "combined-acceptance")
-EMAIL_ENABLED = HOSTED_TEST or mode in ("email-acceptance", "combined-acceptance")
+PRODUCTION = mode == "production" and not LOCAL_LOGIN
+HOSTED_LOGIN = HOSTED_TEST or PRODUCTION
+GOOGLE_ACCEPTANCE = HOSTED_LOGIN or mode in ("google-acceptance", "combined-acceptance")
+EMAIL_ENABLED = HOSTED_LOGIN or mode in ("email-acceptance", "combined-acceptance")
 databases = {
     "disabled": "unconfigured.sqlite",
     "google-acceptance": "google-acceptance.sqlite",
     "email-acceptance": "email-acceptance.sqlite",
     "combined-acceptance": "combined-acceptance.sqlite",
 }
-if not HOSTED_TEST and (
+if not HOSTED_LOGIN and (
     mode not in databases or (mode != "disabled" and not LOCAL_LOGIN)
 ):
     raise ImproperlyConfigured("Invalid local sign-in mode.")
@@ -102,6 +104,9 @@ else:
     if not SECRET_KEY.strip():
         raise ImproperlyConfigured("A persistent signing secret is required.")
     ALLOWED_HOSTS = [os.environ["SEALCRAFT_HOST"]]
+if PRODUCTION:
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_REFERRER_POLICY = "no-referrer"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",

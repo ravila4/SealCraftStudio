@@ -42,21 +42,32 @@ class Request(Studio):
         self.body = data
 
 
+def railway_client_ip(environ):
+    # Only the Railway HTTPS edge may reach the app with these headers.
+    if environ.get("HTTP_X_FORWARDED_PROTO") != "https":
+        return None
+    try:
+        return str(ip_address(environ.get("HTTP_X_REAL_IP", "")))
+    except ValueError:
+        return None
+
+
 def create_application():
     host = os.environ["SEALCRAFT_HOST"]
     if not re.fullmatch(r"[a-zA-Z0-9.-]+", host) or host == "healthcheck.railway.app":
         raise ValueError("SEALCRAFT_HOST must be the public hostname")
     volume = Path(os.environ["RAILWAY_VOLUME_MOUNT_PATH"]).resolve()
     mode = os.environ.get("SEALCRAFT_LOGIN_MODE", "disabled")
-    if mode not in {"disabled", "hosted-test", "private-test"}:
+    if mode not in {"disabled", "hosted-test", "private-test", "production"}:
         raise ValueError("Invalid Railway login mode")
     private = mode == "private-test"
+    production = mode == "production"
     gate_digest = os.environ.pop("SEALCRAFT_PRIVATE_GATE_SHA256", None)
     if private and not re.fullmatch(r"[0-9a-f]{64}", gate_digest or ""):
         raise ValueError("Private test requires a configured acceptance gate digest")
     if not private and gate_digest is not None:
         raise ValueError("Acceptance gate configuration requires private-test mode")
-    hosted_test = mode in {"hosted-test", "private-test"}
+    hosted_login = production or mode in {"hosted-test", "private-test"}
     data_root = os.environ.get("SEALCRAFT_DATA_ROOT")
     if not data_root:
         raise ValueError("SEALCRAFT_DATA_ROOT must point to a verified Library release")
@@ -72,10 +83,12 @@ def create_application():
         verify_private(Path(data_root), manifest_digest)
     else:
         if manifest_digest is not None:
-            raise ValueError("Private test manifest configuration requires private-test mode")
+            raise ValueError(
+                "Private test manifest configuration requires private-test mode"
+            )
         verify(root)
 
-    if hosted_test:
+    if hosted_login:
         from django.core.management import call_command
         from django.core.wsgi import get_wsgi_application
         from django.db import connections
@@ -103,6 +116,10 @@ def create_application():
         request = Request(environ, start_response)
         method = environ["REQUEST_METHOD"]
         requested_host = environ.get("HTTP_HOST")
+        account_route = hosted_login and environ["PATH_INFO"].startswith(
+            ("/auth/", "/seals/")
+        )
+        client_ip = railway_client_ip(environ) if production or account_route else None
         if (
             method == "GET"
             and request.path == "/healthz"
@@ -111,16 +128,10 @@ def create_application():
             request.json({"status": "ok"})
         elif requested_host != host:
             request.json({"error": "Host required"}, 403)
-        elif hosted_test and environ["PATH_INFO"].startswith(("/auth/", "/seals/")):
-            # Use one isolated service and Railway's HTTPS edge to replace these
-            # headers. Private peers and TCP proxies bypass that boundary.
-            try:
-                client_ip = str(ip_address(environ.get("HTTP_X_REAL_IP", "")))
-            except ValueError:
-                client_ip = ""
-            if environ.get("HTTP_X_FORWARDED_PROTO") != "https" or not client_ip:
-                request.json({"error": "Railway HTTPS ingress required"}, 403)
-            elif method == "POST" and not re.fullmatch(
+        elif (production or account_route) and client_ip is None:
+            request.json({"error": "Railway HTTPS ingress required"}, 403)
+        elif account_route:
+            if method == "POST" and not re.fullmatch(
                 r"[0-9]{1,8}", environ.get("CONTENT_LENGTH", "")
             ):
                 request.json({"error": "Content length required"}, 411)
