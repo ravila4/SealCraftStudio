@@ -19,7 +19,7 @@ from django.core.validators import validate_email
 ROOT = Path(__file__).resolve().parents[2]
 LOCAL_LOGIN = os.environ.get("SEALCRAFT_LOCAL_LOGIN") == "1"
 mode = os.environ.get("SEALCRAFT_LOGIN_MODE", "disabled")
-HOSTED_TEST = mode == "hosted-test" and not LOCAL_LOGIN
+HOSTED_TEST = mode in ("hosted-test", "private-test") and not LOCAL_LOGIN
 GOOGLE_ACCEPTANCE = HOSTED_TEST or mode in ("google-acceptance", "combined-acceptance")
 EMAIL_ENABLED = HOSTED_TEST or mode in ("email-acceptance", "combined-acceptance")
 databases = {

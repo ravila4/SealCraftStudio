@@ -9,6 +9,8 @@ import re
 
 import library
 from library_release import verify
+from private_gate import PrivateGate
+from private_library import verify as verify_private
 from server import CONTENT_SECURITY_POLICY, Studio
 
 
@@ -45,7 +47,16 @@ def create_application():
     if not re.fullmatch(r"[a-zA-Z0-9.-]+", host) or host == "healthcheck.railway.app":
         raise ValueError("SEALCRAFT_HOST must be the public hostname")
     volume = Path(os.environ["RAILWAY_VOLUME_MOUNT_PATH"]).resolve()
-    hosted_test = os.environ.get("SEALCRAFT_LOGIN_MODE") == "hosted-test"
+    mode = os.environ.get("SEALCRAFT_LOGIN_MODE", "disabled")
+    if mode not in {"disabled", "hosted-test", "private-test"}:
+        raise ValueError("Invalid Railway login mode")
+    private = mode == "private-test"
+    gate_digest = os.environ.pop("SEALCRAFT_PRIVATE_GATE_SHA256", None)
+    if private and not re.fullmatch(r"[0-9a-f]{64}", gate_digest or ""):
+        raise ValueError("Private test requires a configured acceptance gate digest")
+    if not private and gate_digest is not None:
+        raise ValueError("Acceptance gate configuration requires private-test mode")
+    hosted_test = mode in {"hosted-test", "private-test"}
     data_root = os.environ.get("SEALCRAFT_DATA_ROOT")
     if not data_root:
         raise ValueError("SEALCRAFT_DATA_ROOT must point to a verified Library release")
@@ -56,7 +67,13 @@ def create_application():
         or root != library.DATA_ROOT
     ):
         raise ValueError("Library must be configured on the Railway volume")
-    verify(root)
+    manifest_digest = os.environ.get("SEALCRAFT_PRIVATE_MANIFEST_SHA256")
+    if private:
+        verify_private(Path(data_root), manifest_digest)
+    else:
+        if manifest_digest is not None:
+            raise ValueError("Private test manifest configuration requires private-test mode")
+        verify(root)
 
     if hosted_test:
         from django.core.management import call_command
@@ -127,4 +144,8 @@ def create_application():
             request.json({"error": "Method not allowed"}, 405)
         return [request.body]
 
-    return application
+    return (
+        PrivateGate(application, host, bytes.fromhex(gate_digest))
+        if private
+        else application
+    )

@@ -116,7 +116,51 @@ def test_hosted_startup_requires_explicit_library(tmp_path, monkeypatch):
         railway_app.create_application()
 
 
-@pytest.mark.parametrize("check", ["throttle", "connections"])
+@pytest.mark.parametrize(
+    "mode,digest",
+    [("private-test", None), ("private-test", "invalid"), ("hosted-test", "0" * 64)],
+)
+def test_gate_configuration_fails_closed(tmp_path, monkeypatch, mode, digest):
+    monkeypatch.setenv("SEALCRAFT_HOST", "studio.example.org")
+    monkeypatch.setenv("RAILWAY_VOLUME_MOUNT_PATH", str(tmp_path))
+    monkeypatch.setenv("SEALCRAFT_LOGIN_MODE", mode)
+    if digest is None:
+        monkeypatch.delenv("SEALCRAFT_PRIVATE_GATE_SHA256", raising=False)
+    else:
+        monkeypatch.setenv("SEALCRAFT_PRIVATE_GATE_SHA256", digest)
+    with patch.object(railway_app, "verify") as verify:
+        with pytest.raises(ValueError, match="gate"):
+            railway_app.create_application()
+        verify.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "mode,pin,error",
+    [
+        ("private-test", None, "manifest digest"),
+        ("private-test", "bad", "manifest digest"),
+        ("private-test", "0" * 64, "private-test-manifest"),
+        ("hosted-test", "0" * 64, "requires private-test"),
+        ("disabled", "0" * 64, "requires private-test"),
+    ],
+)
+def test_startup_requires_correct_private_payload_configuration(tmp_path, monkeypatch, mode, pin, error):
+    monkeypatch.setenv("SEALCRAFT_HOST", "studio.example.org")
+    monkeypatch.setenv("RAILWAY_VOLUME_MOUNT_PATH", str(tmp_path))
+    monkeypatch.setenv("SEALCRAFT_DATA_ROOT", str(tmp_path))
+    monkeypatch.setenv("SEALCRAFT_LOGIN_MODE", mode)
+    monkeypatch.setattr(railway_app.library, "DATA_ROOT", tmp_path)
+    monkeypatch.delenv("SEALCRAFT_PRIVATE_GATE_SHA256", raising=False)
+    monkeypatch.delenv("SEALCRAFT_PRIVATE_MANIFEST_SHA256", raising=False)
+    if mode == "private-test":
+        monkeypatch.setenv("SEALCRAFT_PRIVATE_GATE_SHA256", "0" * 64)
+    if pin is not None:
+        monkeypatch.setenv("SEALCRAFT_PRIVATE_MANIFEST_SHA256", pin)
+    with pytest.raises((OSError, ValueError), match=error):
+        railway_app.create_application()
+
+
+@pytest.mark.parametrize("check", ["throttle", "connections", "private"])
 def test_hosted_login_uses_persistent_database_and_https(tmp_path, check):
     import os
     import subprocess
@@ -143,9 +187,21 @@ def test_hosted_login_uses_persistent_database_and_https(tmp_path, check):
         "SEALCRAFT_TEST_EMAIL": "tester@example.org",
     }
     release = tmp_path / "payload"
-    release.mkdir()
-    env["SEALCRAFT_DATA_ROOT"] = str(release)
     env.pop("SEALLIB_DATA_ROOT", None)
+    if check == "private":
+        from hashlib import sha256
+        import private_library
+        from test_private_library import make_data, pin
+
+        release = private_library.build(
+            make_data(tmp_path / "input"), tmp_path, "v1", "fixture"
+        )
+        env["SEALCRAFT_PRIVATE_MANIFEST_SHA256"] = pin(release)
+        env["SEALCRAFT_LOGIN_MODE"] = "private-test"
+        env["SEALCRAFT_PRIVATE_GATE_SHA256"] = sha256(b"1" * 64).hexdigest()
+    else:
+        release.mkdir()
+    env["SEALCRAFT_DATA_ROOT"] = str(release)
     subprocess.run(
         [
             sys.executable,
@@ -164,8 +220,11 @@ from django.db import connections
 from django.test import override_settings
 from railway_app import create_application
 
-with patch('railway_app.verify'):
+if sys.argv[1] == 'private':
     app = create_application()
+else:
+    with patch('railway_app.verify'):
+        app = create_application()
 if sys.argv[1] == 'connections':
     assert all(db.connection is None for db in connections.all(initialized_only=True))
     sys.exit(0)
@@ -181,6 +240,129 @@ def get(path, secure=True, **overrides):
     result = []
     body = b''.join(app(env, lambda status, headers: result.append((status, headers))))
     return *result[0], body
+
+def submit(path, form, origin='https://studio.example.org', **headers):
+    body = urlencode(form).encode()
+    return get(path, REQUEST_METHOD='POST', HTTP_ORIGIN=origin,
+               CONTENT_LENGTH=str(len(body)),
+               CONTENT_TYPE='application/x-www-form-urlencoded',
+               **{'wsgi.input': BytesIO(body)}, **headers)
+
+def cookies_from(headers):
+    cookies = SimpleCookie()
+    for key, value in headers:
+        if key.lower() == 'set-cookie':
+            cookies.load(value)
+    return cookies
+
+def cookie_string(cookies):
+    return '; '.join(f'{key}={value.value}' for key, value in cookies.items())
+
+def current_email(browser, headers):
+    cookies = SimpleCookie(browser)
+    cookies.update(cookies_from(headers))
+    status, _, body = get('/auth/session', HTTP_COOKIE=cookie_string(cookies))
+    assert status == '200 OK'
+    return json.loads(body)['email']
+
+gate_cookie = ''
+if sys.argv[1] == 'private':
+    for path in ('/', '/healthz', '/api/catalog', '/api/search', '/api/media',
+                 '/api/impression-media', '/api/whole', '/source-forms-pilot.js',
+                 '/legacy-source-record.js', '/studio.js', '/auth/session',
+                 '/auth/google/callback', '/seals/'):
+        status, headers, _ = get(path)
+        assert status.startswith('403 '), (path, status)
+        assert 'no-store' in dict(headers)['Cache-Control']
+    assert get('/api/media', HTTP_HOST='alternate.example.org')[0].startswith('403 ')
+    assert get('/api/media', HTTP_HOST='healthcheck.railway.app')[0].startswith('403 ')
+    assert get('/healthz', False, HTTP_HOST='healthcheck.railway.app')[2] == b'{"status": "ok"}'
+    assert get('/healthz', False, HTTP_HOST='healthcheck.railway.app', QUERY_STRING='x')[0].startswith('403 ')
+    assert get('/healthz', False, HTTP_HOST='healthcheck.railway.app', REQUEST_METHOD='HEAD')[0].startswith('403 ')
+    assert get('/_acceptance', False)[0].startswith('403 ')
+    assert get('/_acceptance')[0] == '200 OK'
+    assert submit('/_acceptance', {'credential': '1' * 64}, 'https://other.example')[0].startswith('403 ')
+    for _ in range(5):
+        assert submit('/_acceptance', {'credential': '2' * 64})[0].startswith('403 ')
+    assert submit('/_acceptance', {'credential': '1' * 64})[0].startswith('429 ')
+    with patch('private_gate.monotonic', return_value=10**12):
+        status, headers, _ = submit('/_acceptance', {'credential': '1' * 64})
+        assert status.startswith('303 '), status
+        cookies = cookies_from(headers)
+        gate = cookies['__Host-sealcraft-acceptance']
+        assert gate['secure'] and gate['httponly'] and gate['samesite'] == 'Lax'
+        assert gate['path'] == '/' and not gate['domain'] and 0 < int(gate['max-age']) <= 3600
+        gate_cookie = cookie_string(cookies)
+        assert get('/', HTTP_COOKIE=gate_cookie)[0] == '200 OK'
+        for path, query, key in (
+            ('/api/catalog', 'reading=王', 'form'),
+            ('/api/catalog', 'kind=impressions&reading=王', 'whole:1'),
+        ):
+            status, headers, body = get(path, HTTP_COOKIE=gate_cookie, QUERY_STRING=query)
+            assert status == '200 OK', (path, body)
+            assert 'no-store' in dict(headers)['Cache-Control']
+            assert [item['key'] for item in json.loads(body)['items']] == [key]
+        status, headers, body = get('/api/impression-media', HTTP_COOKIE=gate_cookie,
+                                    QUERY_STRING='key=1')
+        assert status == '200 OK'
+        assert dict(headers)['Content-Type'] == 'image/png'
+        assert body == (Path(os.environ['SEALCRAFT_DATA_ROOT']) / 'crops/whole.png').read_bytes()
+        assert b'<svg ' in get('/api/media', HTTP_COOKIE=gate_cookie,
+                               QUERY_STRING='key=form&kind=baseline')[2]
+        assert get('/api/whole', HTTP_COOKIE=gate_cookie,
+                   QUERY_STRING='key=whole:1')[0] == '200 OK'
+        assert get('/source-forms-pilot.js', HTTP_COOKIE=gate_cookie)[2] == b'/* synthetic */'
+        assert get('/api/catalog', HTTP_COOKIE=gate_cookie, HTTP_HOST='alternate.example.org')[0].startswith('403 ')
+        assert submit('/_acceptance/logout', {}, 'https://other.example', HTTP_COOKIE=gate_cookie)[0].startswith('403 ')
+        status, headers, body = get('/auth/session', HTTP_COOKIE=gate_cookie)
+        assert status == '200 OK'
+        assert 'no-store' in dict(headers)['Cache-Control']
+        app_cookies = cookies_from(headers)
+        browser = gate_cookie + '; ' + cookie_string(app_cookies)
+        assert submit('/auth/google', {}, HTTP_COOKIE=browser)[0].startswith('403 ')
+        form = {'csrfmiddlewaretoken': json.loads(body)['csrf']}
+        status, _, body = submit('/auth/google', form, HTTP_COOKIE=browser)
+        assert status == '200 OK', status
+        params = parse_qs(urlsplit(json.loads(body)['url']).query)
+        assert params['redirect_uri'] == ['https://studio.example.org/auth/google/callback']
+        callback = urlencode({'state': params['state'][0], 'code': 'fixture-code'})
+        # A top-level Google return uses both cookies without a same-origin Origin.
+        with patch('accounts.google.exchange', return_value={
+            'sub': 'fixture-user', 'email': 'google@example.org',
+        }) as exchange:
+            assert get('/auth/google/callback', HTTP_COOKIE=cookie_string(app_cookies),
+                       QUERY_STRING=callback)[0].startswith('403 ')
+            exchange.assert_not_called()
+            status, headers, _ = get('/auth/google/callback', HTTP_COOKIE=browser,
+                                     QUERY_STRING=callback, HTTP_SEC_FETCH_SITE='cross-site')
+            assert status == '200 OK', status
+            exchange.assert_called_once()
+        assert current_email(browser, headers) == 'google@example.org'
+
+        status, headers, body = get('/auth/session', HTTP_COOKIE=gate_cookie)
+        assert status == '200 OK'
+        assert json.loads(body)['providers'] == {'email': True, 'google': True}
+        browser = gate_cookie + '; ' + cookie_string(cookies_from(headers))
+        email_form = {'email': 'tester@example.org', 'csrfmiddlewaretoken': json.loads(body)['csrf']}
+        with patch('allauth.account.adapter.DefaultAccountAdapter.generate_login_code',
+                   return_value='246802'), patch('accounts.smtp.SignInBackend.send_messages',
+                                                 return_value=1) as deliver:
+            status, _, body = submit('/auth/email', email_form, HTTP_COOKIE=browser)
+            assert status == '200 OK', (status, body)
+            deliver.assert_called_once()
+        email_form.update(code='246802', challenge=json.loads(body)['challenge'])
+        status, headers, body = submit('/auth/verify', email_form, HTTP_COOKIE=browser)
+        assert status == '200 OK', (status, body)
+        assert current_email(browser, headers) == 'tester@example.org'
+        assert submit('/_acceptance/logout', {}, HTTP_COOKIE=gate_cookie)[0].startswith('303 ')
+        assert get('/auth/google/callback', HTTP_COOKIE=gate_cookie)[0].startswith('403 ')
+        assert get('/api/media', HTTP_COOKIE=gate_cookie)[0].startswith('403 ')
+        status, headers, _ = submit('/_acceptance', {'credential': '1' * 64})
+        assert status.startswith('303 ')
+        gate_cookie = cookie_string(cookies_from(headers))
+        with patch('private_gate.monotonic', return_value=10**12 + 3601):
+            assert get('/', HTTP_COOKIE=gate_cookie)[0].startswith('403 ')
+        sys.exit(0)
 
 assert get('/auth/session', False)[0].startswith('403 ')
 status, headers, body = get('/auth/session')

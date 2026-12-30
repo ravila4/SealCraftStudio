@@ -29,13 +29,14 @@ jobs:
       - name: Test release packaging and hosted request handling
         run: |
           export SEALCRAFT_FONTTOOLS_PYTHON="$PWD/.venv/bin/python"
-          uv run --locked --group test pytest -q app/tests/test_library_release.py app/tests/test_railway_app.py app/tests/test_external_data.py app/tests/test_cff.py
+          uv run --locked --group test pytest -q app/tests/test_library_release.py app/tests/test_private_library.py app/tests/test_railway_app.py app/tests/test_external_data.py app/tests/test_cff.py
       - name: Build the deployment image
         run: docker build --tag sealcraft-ci .
       - name: Check packaged entry points
         run: |
           docker run --pull=never --rm --entrypoint python sealcraft-ci -c "import gunicorn, railway_app, library_release, PIL, fontTools"
           docker run --pull=never --rm --entrypoint python sealcraft-ci library_release.py --help
+          docker run --pull=never --rm --entrypoint python sealcraft-ci private_library.py --help
       - name: Smoke-test the image with a synthetic volume
         env:
           SEALCRAFT_TEST_IMAGE: sealcraft-ci
