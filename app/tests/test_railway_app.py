@@ -1,6 +1,7 @@
 """Deployment boundary tests without Railway or a live HTTP listener."""
 
 from io import BytesIO
+from pathlib import Path
 from unittest.mock import patch
 from wsgiref.util import setup_testing_defaults
 
@@ -22,19 +23,60 @@ def request(app, path="/", host="studio.example.org", method="GET", **headers):
     return response
 
 
-@pytest.fixture
-def application(tmp_path, monkeypatch):
+def make_public_release(tmp_path, volume):
+    import json
+    from library_release import build
+    from test_private_library import make_data
+
+    data = make_data(tmp_path / "input")
+    review = tmp_path / "review.json"
+    review.write_text(
+        json.dumps(
+            {
+                source: {
+                    "rights": rights,
+                    "approval": "fixture only",
+                    "notice": "synthetic fixture",
+                }
+                for source, rights in (
+                    ("codh-fixture", "fixture terms"),
+                    ("whole-fixture", "Unverified"),
+                )
+            }
+        )
+    )
+    return build(data, review, volume, "v1", "fixture")
+
+
+def test_startup_only_checks_fixed_release_paths(tmp_path, monkeypatch):
     volume = tmp_path / "volume"
-    root = volume / "library" / "v1" / "payload"
-    root.mkdir(parents=True)
+    volume.mkdir()
+    root = make_public_release(tmp_path, volume)
     monkeypatch.setenv("RAILWAY_VOLUME_MOUNT_PATH", str(volume))
     monkeypatch.setenv("SEALCRAFT_DATA_ROOT", str(root))
     monkeypatch.setenv("SEALCRAFT_HOST", "studio.example.org")
     monkeypatch.setattr(railway_app.library, "DATA_ROOT", root)
-    with patch.object(railway_app, "verify") as verify:
+
+    with (
+        patch.object(Path, "rglob", side_effect=AssertionError("recursive walk")),
+        patch("hashlib.file_digest", side_effect=AssertionError("file hashing")),
+        patch("library_release.check_database", side_effect=AssertionError("integrity scan")),
+        patch("library_release.references", side_effect=AssertionError("catalog scan")),
+    ):
         app = railway_app.create_application()
-        verify.assert_called_once_with(root)
-    return app
+        assert request(app, "/healthz", "healthcheck.railway.app")["status"] == 200
+
+
+@pytest.fixture
+def application(tmp_path, monkeypatch):
+    volume = tmp_path / "volume"
+    volume.mkdir()
+    root = make_public_release(tmp_path, volume)
+    monkeypatch.setenv("RAILWAY_VOLUME_MOUNT_PATH", str(volume))
+    monkeypatch.setenv("SEALCRAFT_DATA_ROOT", str(root))
+    monkeypatch.setenv("SEALCRAFT_HOST", "studio.example.org")
+    monkeypatch.setattr(railway_app.library, "DATA_ROOT", root)
+    return railway_app.create_application()
 
 
 def test_public_host_serves_studio(application):
@@ -89,13 +131,11 @@ def test_startup_requires_library_on_mounted_volume(tmp_path, monkeypatch):
     monkeypatch.setenv("SEALCRAFT_DATA_ROOT", str(root))
     monkeypatch.setenv("SEALCRAFT_HOST", "studio.example.org")
     monkeypatch.setattr(railway_app.library, "DATA_ROOT", root)
-    with patch.object(railway_app, "verify") as verify:
-        with pytest.raises(ValueError, match="volume"):
-            railway_app.create_application()
-        verify.assert_not_called()
+    with pytest.raises(ValueError, match="volume"):
+        railway_app.create_application()
 
 
-def test_startup_rejects_unverified_release(tmp_path, monkeypatch):
+def test_startup_requires_public_release_marker(tmp_path, monkeypatch):
     root = tmp_path / "volume"
     root.mkdir()
     monkeypatch.setenv("RAILWAY_VOLUME_MOUNT_PATH", str(root))
@@ -133,10 +173,8 @@ def test_gate_configuration_fails_closed(tmp_path, monkeypatch, mode, digest):
         monkeypatch.delenv("SEALCRAFT_PRIVATE_GATE_SHA256", raising=False)
     else:
         monkeypatch.setenv("SEALCRAFT_PRIVATE_GATE_SHA256", digest)
-    with patch.object(railway_app, "verify") as verify:
-        with pytest.raises(ValueError, match="gate"):
-            railway_app.create_application()
-        verify.assert_not_called()
+    with pytest.raises(ValueError, match="gate"):
+        railway_app.create_application()
 
 
 @pytest.mark.parametrize(
@@ -188,6 +226,35 @@ def test_production_rejects_private_payload(tmp_path, monkeypatch):
         railway_app.create_application()
 
 
+@pytest.mark.parametrize(
+    "relative",
+    [
+        "manifest.json",
+        "rights-review.json",
+        "compatibility.json",
+        "catalog/slice.sqlite",
+        "corpus",
+        "crops",
+        "web/source-forms-pilot.js",
+    ],
+)
+def test_startup_rejects_symlinked_release_path(tmp_path, monkeypatch, relative):
+    volume = tmp_path / "volume"
+    volume.mkdir()
+    root = make_public_release(tmp_path, volume)
+    path = root / relative
+    outside = tmp_path / "outside"
+    path.rename(outside)
+    path.symlink_to(outside, target_is_directory=outside.is_dir())
+    monkeypatch.setenv("RAILWAY_VOLUME_MOUNT_PATH", str(volume))
+    monkeypatch.setenv("SEALCRAFT_DATA_ROOT", str(root))
+    monkeypatch.setenv("SEALCRAFT_HOST", "studio.example.org")
+    monkeypatch.setattr(railway_app.library, "DATA_ROOT", root)
+
+    with pytest.raises(ValueError, match="[Ss]ymlink"):
+        railway_app.create_application()
+
+
 @pytest.mark.parametrize("check", ["throttle", "connections", "private", "production"])
 def test_hosted_login_uses_persistent_database_and_https(tmp_path, check):
     import os
@@ -228,35 +295,14 @@ def test_hosted_login_uses_persistent_database_and_https(tmp_path, check):
         env["SEALCRAFT_LOGIN_MODE"] = "private-test"
         env["SEALCRAFT_PRIVATE_GATE_SHA256"] = sha256(b"1" * 64).hexdigest()
     elif check == "production":
-        import json
-        from library_release import build
-        from test_private_library import make_data
-
-        data = make_data(tmp_path / "input")
-        review = tmp_path / "review.json"
-        review.write_text(
-            json.dumps(
-                {
-                    source: {
-                        "rights": rights,
-                        "approval": "fixture only",
-                        "notice": "synthetic fixture",
-                    }
-                    for source, rights in (
-                        ("codh-fixture", "fixture terms"),
-                        ("whole-fixture", "Unverified"),
-                    )
-                }
-            )
-        )
-        release = build(data, review, tmp_path, "v1", "fixture")
+        release = make_public_release(tmp_path, tmp_path)
         env["SEALCRAFT_LOGIN_MODE"] = "production"
         env["SEALCRAFT_HOST"] = "sealcraft.studio"
         env.pop("SEALCRAFT_TEST_EMAIL", None)
         env.pop("SEALCRAFT_PRIVATE_GATE_SHA256", None)
         env.pop("SEALCRAFT_PRIVATE_MANIFEST_SHA256", None)
     else:
-        release.mkdir()
+        release = make_public_release(tmp_path, tmp_path)
     env["SEALCRAFT_DATA_ROOT"] = str(release)
     subprocess.run(
         [
@@ -276,11 +322,20 @@ from django.db import connections
 from django.test import override_settings
 from railway_app import create_application
 
-if sys.argv[1] in {'private', 'production'}:
+original_open = Path.open
+def reject_manifest_read(path, *args, **kwargs):
+    if path.name in ('manifest.json', 'private-test-manifest.json'):
+        raise AssertionError('release manifest read during startup')
+    return original_open(path, *args, **kwargs)
+
+with (
+    patch.object(Path, 'open', reject_manifest_read),
+    patch.object(Path, 'rglob', side_effect=AssertionError('recursive walk')),
+    patch('hashlib.file_digest', side_effect=AssertionError('file hashing')),
+    patch('library_release.check_database', side_effect=AssertionError('integrity scan')),
+    patch('library_release.references', side_effect=AssertionError('catalog scan')),
+):
     app = create_application()
-else:
-    with patch('railway_app.verify'):
-        app = create_application()
 if sys.argv[1] == 'connections':
     assert all(db.connection is None for db in connections.all(initialized_only=True))
     sys.exit(0)
