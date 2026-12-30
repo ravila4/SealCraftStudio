@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sqlite3
+import stat
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -14,16 +15,82 @@ DATA_ROOT = Path(os.environ.get("SEALCRAFT_DATA_ROOT") or os.environ.get("SEALLI
 DB = DATA_ROOT / "catalog/slice.sqlite"
 WORK_DB = DATA_ROOT / "source_catalog.sqlite"
 COMPATIBILITY_FILE = DATA_ROOT / "compatibility.json"
-COMPATIBILITY = json.loads(COMPATIBILITY_FILE.read_text()) if COMPATIBILITY_FILE.is_file() else {}
-ASSET_ROOTS = {prefix: DATA_ROOT / folder for prefix, folder in COMPATIBILITY.get("assetRoots", {}).items()}
-IMPRESSION_KEY_PREFIX = COMPATIBILITY.get("impressionKeyPrefix", "")
 PAGE = 24
 SVG = "{http://www.w3.org/2000/svg}"
 TOKEN = re.compile(r"[MLQZ]|[-+]?(?:\d*\.\d+|\d+\.?\d*)")
 
 
+class LibraryUnavailable(RuntimeError):
+    """The historical Library cannot be queried with the current provision."""
+
+
+def relative_media_path(value):
+    if not isinstance(value, str) or "\0" in value:
+        return False
+    path = Path(value)
+    return bool(path.parts) and not path.is_absolute() and ".." not in path.parts
+
+
+def load_compatibility(path):
+    try:
+        if not stat.S_ISREG(path.stat().st_mode):
+            return {}, "configuration_invalid"
+        with open(
+            path, encoding="utf-8",
+            opener=lambda name, flags: os.open(name, flags | os.O_NONBLOCK),
+        ) as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                return {}, "configuration_invalid"
+            config = json.load(stream)
+    except FileNotFoundError:
+        return {}, "configuration_missing"
+    except (OSError, ValueError, RecursionError):
+        return {}, "configuration_invalid"
+    if not isinstance(config, dict):
+        return {}, "configuration_invalid"
+    roots = config.get("assetRoots")
+    if not isinstance(roots, dict) or not roots or not all(
+        relative_media_path(prefix) and relative_media_path(folder)
+        for prefix, folder in roots.items()
+    ):
+        return {}, "configuration_invalid"
+    for folder in roots.values():
+        try:
+            mode = (path.parent / folder).stat().st_mode
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError):
+            return {}, "configuration_invalid"
+        if not stat.S_ISDIR(mode):
+            return {}, "configuration_invalid"
+    credits = config.get("creditChinese", {})
+    origins = config.get("origins", {})
+    if (
+        not isinstance(credits, dict)
+        or not all(isinstance(value, str) for value in credits.values())
+        or not isinstance(origins, dict)
+        or not all(
+            isinstance(origin, dict)
+            and all(isinstance(origin[key], str) for key in ("database", "dataset", "url") if key in origin)
+            for origin in origins.values()
+        )
+        or not all(isinstance(config.get(key, ""), str) for key in ("relatedEditionWork", "impressionKeyPrefix"))
+    ):
+        return {}, "configuration_invalid"
+    return config, None
+
+
+COMPATIBILITY, CONFIGURATION_ERROR = load_compatibility(COMPATIBILITY_FILE)
+ASSET_ROOTS = {prefix: DATA_ROOT / folder for prefix, folder in COMPATIBILITY.get("assetRoots", {}).items()}
+IMPRESSION_KEY_PREFIX = COMPATIBILITY.get("impressionKeyPrefix", "")
+
+
 @contextmanager
 def connect(path=DB):
+    if CONFIGURATION_ERROR:
+        raise LibraryUnavailable(CONFIGURATION_ERROR)
+    if not path.is_file():
+        raise LibraryUnavailable("data_missing")
     db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
     db.row_factory = sqlite3.Row
     try:
@@ -41,8 +108,11 @@ def asset(value, suffixes):
         raise ValueError("Asset unavailable")
     for prefix, root in ASSET_ROOTS.items():
         if relative.is_relative_to(prefix):
-            path = (root / relative.relative_to(prefix)).resolve()
-            if path.is_relative_to(root.resolve()) and path.is_file():
+            directory = root.resolve()
+            if not directory.is_dir():
+                continue
+            path = (directory / relative.relative_to(prefix)).resolve()
+            if path.is_relative_to(directory) and path.is_file():
                 return path
     raise ValueError("Asset unavailable")
 

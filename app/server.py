@@ -101,7 +101,11 @@ class Handler(BaseHTTPRequestHandler):
                 if not path.is_file():
                     raise ValueError("Unknown resource")
                 self.reply(path.read_bytes(), mimetypes.guess_type(path)[0] or "application/octet-stream")
-        except (ValueError, OSError, sqlite3.Error):
+        except library.LibraryUnavailable as error:
+            self.json({"error": "Historical Library unavailable", "reason": str(error)}, 503)
+        except sqlite3.Error:
+            self.json({"error": "Historical Library unavailable", "reason": "data_unavailable"}, 503)
+        except (ValueError, OSError):
             self.json({"error": "Local resource unavailable or invalid"}, 404)
 
 if __name__ == "__main__":

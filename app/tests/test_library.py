@@ -62,6 +62,7 @@ class LibraryTests(unittest.TestCase):
         connect = library.connect
         self.addCleanup(patch.stopall)
         patch.object(library, 'connect', side_effect=lambda path=catalog: connect(path)).start()
+        patch.object(library, 'CONFIGURATION_ERROR', None).start()
         patch.object(library, 'WORK_DB', work).start()
         patch.object(library, 'DATA_ROOT', root).start()
         patch.object(library, 'ASSET_ROOTS', {'sample': root}).start()

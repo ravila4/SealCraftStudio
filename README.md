@@ -41,10 +41,23 @@ catalog. Its fields are:
 | `creditChinese` | Object mapping stored work credits to localized credits. |
 | `origins` | Object keyed by record origin, with optional `database`, `dataset`, and `url` overrides. |
 
-Use the matching configuration from the same catalog release. The external
-browser scripts are trusted executable JavaScript and must be provisioned only
-from a verified local source. The server exposes the two explicitly named
-scripts at their existing URLs. The JSON pack can be imported manually from the
+Use the matching configuration from the same catalog release. Both stored
+prefixes and media directories must be nonempty relative paths without `..`
+components. A mapped media directory may be an explicitly provisioned local
+symlink to a trusted media directory outside the data root. An existing
+mapped root must resolve to a directory, and each requested media file must
+resolve inside that directory.
+Treat the configuration and directories as trusted local provisioning.
+
+The server loads compatibility configuration from a regular file at startup.
+Missing, non-regular or invalid configuration leaves Studio available and
+disables Library queries with HTTP 503 (`configuration_missing` or
+`configuration_invalid`). A missing required database returns HTTP 503
+(`data_missing`), and SQLite errors return HTTP 503 (`data_unavailable`).
+Repair provisioning and restart the server to reload configuration. The
+external browser scripts are trusted executable JavaScript and must be
+provisioned only from a verified local source. The server exposes the two
+explicitly named scripts at their existing URLs. The JSON pack can be imported manually from the
 Studio. Keep these files and all historical records outside Git.
 
 When historical data is absent, the font-based Studio still opens. Library
