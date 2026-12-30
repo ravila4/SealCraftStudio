@@ -27,6 +27,8 @@ async function main() {
     const dialog = el('physicalOrderDialog');
     const click = id => el(id).click();
     const choice = key => dialog.locator(`[data-physical-choice="${key}"]`);
+    // Option-Tab includes buttons in macOS WebKit's keyboard navigation.
+    const tabKey = browserName==='webkit' && process.platform==='darwin'?'Alt+Tab':'Tab';
     const tab = key => page.locator(`#tabs [data-tab="${key}"]`).click();
     const wait = async (predicate, message) => {
       for(let i=0;i<100;i++) {
@@ -69,7 +71,7 @@ async function main() {
     assert(await dialog.isVisible());
     assert.match(await el('physicalOrderIntro').innerText(),/not available yet/);
     for(const [key,message] of [['artist',/artist consultations/],['stock',/in-stock stone/],['custom',/Custom-made stone/]]) {
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(tabKey);
       assert(await choice(key).evaluate(node=>node===document.activeElement));
       await page.keyboard.press('Enter');
       assert.equal(await choice(key).getAttribute('aria-pressed'),'true');
@@ -175,7 +177,7 @@ async function main() {
       assert.equal(await page.evaluate(()=>document.activeElement.dataset.tab),'finish');
       await page.keyboard.press('Enter');
       await focused('editor');
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(tabKey);
       await focused('saveQuick');
       await reachable(el('panelClose'));
       await click('panelClose');
@@ -252,19 +254,67 @@ async function main() {
       assert(dialogHeight.scrollHeight>dialogHeight.clientHeight,`${language} dialog did not require vertical scrolling`);
       console.log(`${language} short dialog: scrollHeight ${dialogHeight.scrollHeight}px > clientHeight ${dialogHeight.clientHeight}px`);
       assert.match(await el('physicalOrderIntro').innerText(),language==='en'?/not available yet/:/尚未開放/);
-      for(let i=0;i<5;i++) await page.keyboard.press('Tab');
+      for(let i=0;i<5;i++) await page.keyboard.press(tabKey);
       await focused('physicalOrderClose');
       const visibleFocus = () => page.evaluate(() => {
         const focus=document.activeElement.getBoundingClientRect(), box=$('physicalOrderDialog').getBoundingClientRect();
         return focus.top>=box.top && focus.bottom<=box.bottom;
       });
       assert(await visibleFocus(),'Wrapped focus is outside the visible dialog');
-      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Shift+'+tabKey);
       await focused('physicalOrderDone');
       assert(await visibleFocus(),'Reverse wrapped focus is outside the visible dialog');
       await page.keyboard.press('Escape');
       await focused('physicalOrderOpen');
       assert.deepEqual(await snapshot(),before);
+    }
+    await page.setViewportSize({width:1280,height:900});
+    await page.reload();
+    page.setDefaultTimeout(3500);
+    for(const chinese of [false,true]){
+      if(chinese)await click('language');
+      for(const [width,height] of [[320,320],[320,568],[375,667],[568,320],[844,390],[800,501],[800,600],[959,720],[1024,480]]){
+        await page.setViewportSize({width,height});
+        const phone=width<800||height<=500&&width<960;
+        await el('editor').waitFor({state:phone?'hidden':'visible'});
+        await el('text').fill('王王');
+        await el('text').press('Enter');
+        await click('matchCancel');
+        await el('status').waitFor();
+        assert(await page.evaluate(phone=>{
+          const status=$('status').getBoundingClientRect(),art=$('art').getBoundingClientRect();
+          const editorFirst=$('editor').compareDocumentPosition($('tabs')) & Node.DOCUMENT_POSITION_FOLLOWING;
+          const field=$("text").getBoundingClientRect(), entry=document.querySelector(".entry").getBoundingClientRect();
+          return field.top>=entry.top && field.bottom<=entry.bottom && Boolean(editorFirst)===phone && status.height>0 &&
+            (status.bottom<=art.top || status.top>=art.bottom || status.right<=art.left || status.left>=art.right);
+        },phone),JSON.stringify({width,height,chinese}));
+        await el('moveCharacters').press('Enter');
+        await el('guide').waitFor();
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        assert(await page.evaluate(()=>{
+          const panel=$('editor').getBoundingClientRect(),summary=$('localTransforms').querySelector('summary').getBoundingClientRect();
+          return summary.top>=panel.top && summary.bottom<=panel.bottom &&
+            document.activeElement.matches('#guide path[aria-pressed=true]');
+        }),JSON.stringify({width,height,chinese}));
+        await page.keyboard.press('ArrowRight');
+        assert(await page.evaluate(()=>document.activeElement.matches('#guide path')));
+        await reachable(el('pos-dy'));
+        await reachable(el('positionReset'));
+        if(phone){
+          assert.equal(await el('panelClose').innerText(),chinese?'關閉':'Close');
+          await page.keyboard.press('Escape');
+          assert(await el('editor').isHidden());
+          await page.locator('[data-tab=finish]').press('Enter');
+          await page.keyboard.press(tabKey);
+          await focused('saveQuick');
+          await el('finishReset').press(tabKey);
+          assert.equal(await page.evaluate(()=>document.activeElement.dataset.tab),'face');
+          await page.keyboard.press('Escape');
+        }else await click('moveCharacters');
+        await click('undo');
+      }
+      await page.setViewportSize({width:1280,height:900});
+      if(chinese)await click('language');
     }
     assert.deepEqual(remote,[]);
     assert.deepEqual(errors,[]);

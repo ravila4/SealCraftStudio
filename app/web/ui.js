@@ -53,7 +53,7 @@ const en={
  missingTail:'.',missingBothTail:'. Edit the inscription or choose a local font.',
  unsupportedChars:'includes a special mark that isn’t supported. Try typing the plain character instead.',
  stripVariation:'Use base character without mark',
- editCancelled:'Change cancelled — previous seal kept.',
+ editCancelled:'Edit cancelled.',
  invalidText:'Enter 1 to 12 characters.',invalidShape:'That outline proportion isn’t valid.',
  clipNotice:'may extend past the face and be clipped.',partialCut:'may extend outside its white-cut area.',
  overlapNotice:'may overlap a neighbor.',unfit:'Couldn’t fit safely inside the current border.',
@@ -139,7 +139,7 @@ const zh={
  missingTail:'。',missingBothTail:'。請修改印文，或選用本機字型。',
  unsupportedChars:'含有不支援的特殊符號，請改輸入一般字元。',
  stripVariation:'改用不含變體符號的原字',
- editCancelled:'已取消變更，保留原印章。',
+ editCancelled:'已取消變更。',
  invalidText:'請輸入 1 至 12 個字。',invalidShape:'此輪廓比例無法套用。',
  clipNotice:'可能超出印面邊界並被裁切。',partialCut:'可能超出白文底塊範圍。',
  overlapNotice:'可能與鄰字重疊。',unfit:'目前邊框下無法安全放入此字。',
@@ -328,6 +328,7 @@ function cffScalars(chars,extra=[]){
  return [...cps];
 }
 async function requestCff(cps,bytes=null){
+ if(location.protocol==='file:')throw Error('CFF_EXTRACTOR_UNAVAILABLE');
  const url='/api/cff-outline?'+new URLSearchParams({scalars:cps.join(',')});
  const response=await fetch(url,bytes?{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:bytes}:undefined);
  if(!response.ok)throw Error('CFF_EXTRACTOR_UNAVAILABLE');
@@ -484,7 +485,7 @@ function renderArt(){
  const n=s.positions.length;
 
  const filled=a.regions.filter(r=>r.glyph&&r.placement.valid).length;
- $('status').textContent=statusNote||(filled<n?`${filled}/${n}`:'');
+ $('status').textContent=statusNote?tr(statusNote):(filled<n?`${filled}/${n}`:'');
 
  // Pending custom font reselect bar (strict exact-file restoration after reload)
  const pendingPos=s.positions.filter(q=>q.pendingFont);
@@ -568,6 +569,12 @@ function render(forceText=false){
 
 const compactStudio=matchMedia('(max-width:799px),(max-width:959px) and (max-height:500px)');
 let panelOpen=false;
+function arrangeTools(){
+ const top=document.querySelector('.tools-top');
+ if(compactStudio.matches)$('editor').after(top);
+ else $('editor').before(top);
+}
+arrangeTools();
 function syncEditor(){
  const compact=compactStudio.matches,whole=!!s.whole;
  const editor=$('editor'),delivery=$('delivery');
@@ -606,19 +613,21 @@ document.addEventListener('keydown',e=>{
 compactStudio.addEventListener('change',()=>{
  const focus=document.activeElement;
  const actionFocused=$('delivery').contains(focus);
+ arrangeTools();
  if(compactStudio.matches&&actionFocused&&!s.whole)setTab('finish');
  else{
   panelOpen=compactStudio.matches&&$('editor').contains(focus);
   syncEditor();
  }
  if(focus===$('panelClose'))$('tabs').querySelector('[data-tab="'+tab+'"]').focus();
- else if(actionFocused)focus.focus();
+ else if(actionFocused||$('tabs').contains(focus))focus.focus();
 });
 function setTab(k,focusPanel=false){
  if(s.whole)return;
  if(k==='advanced'&&tab!=='advanced')$('localTransforms').open=false;
  if(k==='style'&&tab!=='style'&&C.polarity(s)==='mixed')$('individualInk').open=true;
  tab=k;
+ if(compactStudio.matches&&!panelOpen)document.querySelector('.entry').scrollTop=0;
  panelOpen=compactStudio.matches;
  for(const el of document.querySelectorAll('[data-panel]'))el.hidden=el.dataset.panel!==k;
  syncEditor();
@@ -903,7 +912,8 @@ $('art').onclick=e=>{
  openMovement();
 };
 function openMovement(){
- setTab('advanced',false);$('localTransforms').open=true;renderArt();
+ setTab('advanced');$('localTransforms').open=true;renderArt();
+ $('localTransforms').scrollIntoView({block:'start'});
  $('guide').querySelector('[data-pos="'+s.active+'"]')?.focus({preventScroll:true});
 }
 $('moveCharacters').onclick=()=>{
@@ -1055,7 +1065,11 @@ function finishDrag(e,mouse=false,cancel=false){
 $('localTransforms').addEventListener('toggle',()=>{
  if(tab!=='advanced'||s.whole)return;
  if(drag&&!$('localTransforms').open){const d=drag;finishDrag({pointerId:d.pointer},d.pointer===null)}
- else renderArt();
+ else{
+  const focused=$('guide').contains(document.activeElement);
+  renderArt();
+  if(focused)restore('guide','path[data-pos="'+s.active+'"]');
+ }
 });
 const guide=$('guide');
 guide.addEventListener('pointerdown',e=>startDrag(e));
@@ -1146,8 +1160,14 @@ $('matchChoices').onchange=e=>{
 };
 $('matchReset').onclick=()=>{choices={};renderMatches()};
 $('matchApply').onclick=()=>{if(pending&&suggestion)commitInscription(pending,suggestion)};
-$('matchCancel').onclick=$('matchClose').onclick=()=>{statusNote=tr('editCancelled');$('matchDialog').close()};
-$('matchDialog').addEventListener('close',()=>{const cancelled=!!pending;pending=null;choices={};if(cancelled){$('text').value=S.inscriptionText(s);renderArt();}$('text').focus()});
+$('matchCancel').onclick=$('matchClose').onclick=()=>{statusNote='editCancelled';$('matchDialog').close()};
+$('matchDialog').addEventListener('close',()=>{
+ const cancelled=!!pending;
+ pending=null;choices={};
+ if(cancelled){$('text').value=S.inscriptionText(s);renderArt()}
+ $('text').focus();
+ $('text').scrollIntoView({block:'nearest'});
+});
 
 // Custom local font modal (strict in-memory parsing + hash-checked design restoration)
 function openFontDialog(){renderFontDialog();$('fontDialog').showModal();$('fontClose').focus()}
@@ -1250,8 +1270,8 @@ $('source').onclick=()=>{
 };
 $('sourceClose').onclick=()=>$('sourceDialog').close();
 
-en.sourceCredits='Library source credits';
-zh.sourceCredits='印譜資料來源與授權';
+en.sourceCredits='Historical forms source credits';
+zh.sourceCredits='歷史字形來源與授權';
 if(location.protocol==='file:'){
  document.querySelector('.brand').href='./index.html';
 }else{
@@ -1512,7 +1532,7 @@ $('language').onclick=()=>{lang=lang==='en'?'zh':'en';setLocale()};
 for(const dlgId of ['fontDialog','aboutDialog','matchDialog','sourceDialog','exportDialog','physicalOrderDialog','designDialog','newSealDialog','customDialog','nameDialog','accountDialog','sealsDialog','sealSave','sealDetail']){
  const dialog=$(dlgId);
  dialog.addEventListener('keydown',e=>{
-  if(!dialog.open||e.key!=='Tab'||e.ctrlKey||e.metaKey||e.altKey||e.defaultPrevented)return;
+  if(!dialog.open||e.key!=='Tab'||e.ctrlKey||e.metaKey||e.defaultPrevented)return;
   const items=[...dialog.querySelectorAll('button,input,select,a[href],summary,[tabindex]')].filter(el=>!el.disabled&&el.tabIndex>=0&&!el.closest('[hidden]')&&el.getClientRects().length);
   if(!items.length)return;
   const i=items.indexOf(document.activeElement),target=e.shiftKey?(i<=0?items.at(-1):null):(i<0||i===items.length-1?items[0]:null);

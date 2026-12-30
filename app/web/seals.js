@@ -89,7 +89,7 @@ const savedSeals = (() => {
  }
  const shapeName=value=>tr(value==='whole'?'wholeShape':value);
  const statusName=row=>tr(row.status==='finished'?'sealFinished':'inProgress');
- const join=values=>values.filter(Boolean).join(', ');
+ const join=values=>values.filter(Boolean).join(lang==='zh'?'、':', ');
  const date=row=>new Date(row.updated).toLocaleDateString(lang==='zh'?'zh-Hant':'en');
  function releaseCards(){
   generation++;
@@ -260,7 +260,7 @@ const savedSeals = (() => {
   selected=row;
   $('sealDimensions').textContent='';
   $('sealDetailTitle').textContent=row.title;
-  $('sealNames').textContent=join([row.englishName,row.chineseName,row.inscription]);
+  $('sealNames').textContent=join([...new Set([row.englishName,row.chineseName,row.inscription])]);
   $('sealNotes').textContent=row.description;
   $('sealInfo').textContent=join([shapeName(row.shape),statusName(row),date(row)]);
   $('sealError').textContent='';

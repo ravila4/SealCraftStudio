@@ -45,6 +45,8 @@ def test_source_credits_renders_qualified_notices_as_text(credits_request, tmp_p
     )
     status, content_type, body = credits_request("/source-credits")
     assert (status, content_type) == (200, "text/html; charset=utf-8")
+    assert b"<title>Historical forms source credits | SealCraft Studio</title>" in body
+    assert b"<h1>Historical forms source credits</h1>" in body
     assert b"Reported, reuse unverified" in body
     assert b"Holder &amp; provider &lt;script&gt;" in body
     assert b"Internal approval" not in body

@@ -52,10 +52,11 @@
   <div class="entry">
   <div class="inscription-head">
    <h1 data-t="title">Craft your seal</h1>
-   <button type="button" id="panelClose" class="quiet" data-t="done" hidden>Done</button>
+   <button type="button" id="panelClose" class="quiet" data-t="close" hidden>Close</button>
    <div class="workspace-actions"><button id="newSeal" class="quiet" type="button" data-t="newSeal">New seal</button><button id="undo" class="quiet" type="button" data-t="undo" disabled>Undo</button></div>
   </div>
 
+  <div class="paper-note" id="status" role="status"></div>
   <div class="fields">
   <form id="inscription" class="inscription-form">
    <label class="inscription-label" for="text" data-t="inscription">Name or inscription</label>
@@ -95,7 +96,6 @@
   <div class="seal-board">
    <button id="art" class="art" type="button" aria-label="Tap a character on the seal to edit it" aria-controls="advancedPanel"></button>
    <div id="guide" class="guide" hidden></div>
-   <div class="paper-note" id="status" role="status"></div>
   </div>
 
   <div class="move-action"><button id="moveCharacters" class="quiet" type="button" aria-pressed="false" aria-controls="guide" data-t="moveCharacters">Move characters</button></div>
@@ -389,7 +389,7 @@
   <button id="signOut" type="button" data-t="signOut">Sign out</button>
  </div>
  <p id="accountStatus" class="hint" role="status" hidden></p>
- <p class="hint"><a href="privacy.html" target="_blank" rel="noopener">Privacy notice</a></p>
+ <p class="hint"><a href="privacy.html" target="_blank" rel="noopener" data-t="privacyNotice">Privacy notice</a></p>
 </dialog>
 <dialog id="sealsDialog" aria-labelledby="sealsHeading">
  <div class="dialog-head"><h2 id="sealsHeading" data-t="mySeals">My Seals</h2><button id="sealsClose" class="quiet" data-t="done">Done</button></div>

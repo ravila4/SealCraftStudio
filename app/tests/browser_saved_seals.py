@@ -90,7 +90,7 @@ def navigation(browser, origin):
     page.wait_for_selector("#accountOpen")
     assert page.inner_text("#libraryOpen") == "Historical forms"
     privacy = page.locator('nav a[href="privacy.html"]')
-    for width, height in [(320, 568), (667, 320), (800, 600), (1280, 720)]:
+    for width, height in [(320, 568), (667, 320), (800, 600), (959, 720), (1280, 720)]:
         page.set_viewport_size({"width": width, "height": height})
         trigger = page.locator("#navTrigger")
         trigger.wait_for(state="visible" if width < 960 else "hidden")
@@ -110,6 +110,15 @@ def navigation(browser, origin):
         }"""), width
         if trigger.is_visible():
             trigger.press("Enter")
+            assert page.evaluate("""() => {
+                const menu = $('navMenu').getBoundingClientRect();
+                const trigger = $('navTrigger').getBoundingClientRect();
+                const link = getComputedStyle($('privacyLink'));
+                const button = getComputedStyle($('aboutOpen'));
+                return menu.left <= trigger.left && menu.right >= trigger.left &&
+                    menu.bottom <= innerHeight &&
+                    ['fontSize','fontWeight','paddingLeft','color'].every(k=>link[k]===button[k]);
+            }"""), width
         page.locator("#aboutOpen").focus()
         page.keyboard.press("Tab")
         assert privacy.evaluate("""a => {
@@ -144,6 +153,16 @@ def exercise(browser, origin, chinese, key, width):
     if chinese:
         nav("language")
     page.wait_for_selector("#accountOpen.account-avatar")
+    click("accountOpen")
+    assert page.inner_text('#accountDialog a[href="privacy.html"]') == (
+        "隱私權聲明" if chinese else "Privacy notice"
+    )
+    click("accountClose")
+    nav("aboutOpen")
+    assert page.inner_text('#aboutDialog a[href="/source-credits"]') == (
+        "歷史字形來源與授權" if chinese else "Historical forms source credits"
+    )
+    click("aboutClose")
     assert page.text_content("#mySeals") == ("我的印章" if chinese else "My Seals")
     nav("mySeals")
     page.wait_for_selector("#sealsEmpty")
@@ -188,16 +207,22 @@ def exercise(browser, origin, chinese, key, width):
     page.click(".saved-card")
     page.wait_for_selector("#sealPicture img")
     assert page.inner_text("#sealDimensions") == ""
+    separator = "、" if chinese else ", "
+    assert page.inner_text("#sealNames") == separator.join(["Longevity", "長壽", "安王"])
+    assert page.inner_text("#sealInfo").count(separator) == 2
     click("sealOpen")
     wait("s.inscriptionText==='安王'")
     assert page.evaluate("DesignFile.encode(s,G)") == raw
     click("saveQuick")
+    page.fill("#sealEdit [name=chineseName]", "安王")
     page.select_option("#sealEdit [name=status]", "finished")
     click("sealSubmit")
     page.wait_for_selector("#sealEdit", state="hidden")
     nav("mySeals")
     page.select_option("#sealFilter", "finished")
+    assert separator in page.inner_text(".saved-card small")
     page.click(".saved-card")
+    assert page.inner_text("#sealNames") == separator.join(["Longevity", "安王"])
     page.keyboard.press("Escape")
     assert page.locator(".saved-card").evaluate("e=>e===document.activeElement")
     click("sealsClose")
@@ -819,13 +844,15 @@ def regression(browser, origin, keys, case):
             assert run("!G.some(g=>g.sourceRecord) && !bundledSources.length")
             page.click("#libraryOpen")
             wait(
-                "$('libraryStatus').textContent.includes('Historical library unavailable')"
+                "$('libraryStatus').textContent.includes('Could not load historical forms')"
             )
             assert "invalid" in page.inner_text("#libraryStatus")
             page.click("#libraryClose")
             page.click("#language")
             page.click("#libraryOpen")
             wait("$('libraryStatus').textContent.includes('無效')")
+            assert "無法載入歷史字形" in page.inner_text("#libraryStatus")
+            assert "本機" not in page.inner_text("#libraryStatus")
             page.click("#libraryClose")
             page.click("#language")
 

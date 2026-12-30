@@ -47,7 +47,7 @@ def page(root):
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Library source credits | SealCraft Studio</title>
+<title>Historical forms source credits | SealCraft Studio</title>
 <style>
 body {{ color: #29221c; background: #faf7f2; font: 1rem/1.55 system-ui, sans-serif;
        max-width: 52rem; margin: 2rem auto; padding: 0 1rem; overflow-wrap: anywhere; }}
@@ -56,7 +56,7 @@ dd p {{ margin: .25rem 0; }}
 </style>
 <main>
 <p><a href="/">SealCraft Studio</a></p>
-<h1>Library source credits</h1>
+<h1>Historical forms source credits</h1>
 <h2>CODH Tensho Typeface Dataset</h2>
 <p><span lang="ja">篆書字体データセット</span>, collected from several institutions by
 the National Institute of Japanese Literature and processed by CODH and DHII.
