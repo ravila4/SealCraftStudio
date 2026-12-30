@@ -79,3 +79,10 @@ as described above.
 
 Dataset acquisition, OCR, and corpus preparation remain with the separately
 managed source-data workspace. They produce the runtime files consumed here.
+
+## License
+
+The project code is licensed under the MIT license (see [LICENSE](LICENSE)).
+Bundled fonts, extracted font outlines and Unicode data retain their original
+licenses and notices under `app/web/`. The MIT license does not grant rights
+to third-party assets or historical source material.
