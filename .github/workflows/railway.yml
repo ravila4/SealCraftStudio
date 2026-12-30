@@ -1,0 +1,78 @@
+name: Railway CI
+
+"on":
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy the tested main revision to the configured Railway service
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          version: '0.13.5'
+      - run: uv sync --locked --group test --python 3.13
+      - name: Test release packaging and hosted request handling
+        run: |
+          export SEALCRAFT_FONTTOOLS_PYTHON="$PWD/.venv/bin/python"
+          uv run --locked --group test pytest -q app/tests/test_library_release.py app/tests/test_railway_app.py app/tests/test_external_data.py app/tests/test_cff.py
+      - name: Build the deployment image
+        run: docker build --tag sealcraft-ci .
+      - name: Check packaged entry points
+        run: |
+          docker run --pull=never --rm --entrypoint python sealcraft-ci -c "import gunicorn, railway_app, library_release, PIL, fontTools"
+          docker run --pull=never --rm --entrypoint python sealcraft-ci library_release.py --help
+      - name: Smoke-test the image with a synthetic volume
+        env:
+          SEALCRAFT_TEST_IMAGE: sealcraft-ci
+        run: uv run --locked --group test pytest -q app/tests/test_library_release.py -k container_startup
+
+  deploy:
+    # Production remains opt-in until the service, data volume and token are ready.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy && vars.RAILWAY_DEPLOY_ENABLED == 'true'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: railway-production
+    concurrency:
+      group: railway-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: '24'
+      - name: Deploy the tested Git revision
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_PROJECT_ID: ${{ vars.RAILWAY_PROJECT_ID }}
+          RAILWAY_ENVIRONMENT_ID: ${{ vars.RAILWAY_ENVIRONMENT_ID }}
+          RAILWAY_SERVICE_ID: ${{ vars.RAILWAY_SERVICE_ID }}
+        run: |
+          set -eu
+          : "${RAILWAY_TOKEN:?An environment-scoped project token is required}"
+          : "${RAILWAY_PROJECT_ID:?Railway project ID is required}"
+          : "${RAILWAY_ENVIRONMENT_ID:?Railway environment ID is required}"
+          : "${RAILWAY_SERVICE_ID:?Railway service ID is required}"
+          source_dir="$(mktemp -d)"
+          trap 'rm -rf "$source_dir"' EXIT
+          git archive "$GITHUB_SHA" | tar -x -C "$source_dir"
+          npx --yes @railway/cli@5.91.2 up "$source_dir" --path-as-root \
+            --project "$RAILWAY_PROJECT_ID" --environment "$RAILWAY_ENVIRONMENT_ID" \
+            --service "$RAILWAY_SERVICE_ID" --message "$GITHUB_SHA"
