@@ -24,21 +24,13 @@ from library_release import (
 )
 
 MANIFEST = "private-test-manifest.json"
-PURPOSE = "private-test"
 VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
-
-
-def validate_identity(version, revision):
-    if not isinstance(version, str) or not VERSION.fullmatch(version):
-        raise ValueError("Invalid private-test payload version")
-    if not isinstance(revision, str) or not revision.strip():
-        raise ValueError("Application revision required")
 
 
 def catalog_coverage(root, roots):
     media = set()
     counts = {"forms": 0, "whole": 0}
-    sources = {}
+    sources = set()
     with closing(readonly(root / DATABASES[0], immutable=True)) as db:
         db.row_factory = sqlite3.Row
         for source, rights, metadata in db.execute(
@@ -53,18 +45,12 @@ def catalog_coverage(root, roots):
                 or not isinstance(json.loads(metadata), dict)
             ):
                 raise ValueError("Invalid catalog source provenance")
-            sources[source] = {
-                "rights": rights,
-                "records": {"forms": 0, "whole": 0},
-            }
+            sources.add(source)
         db.execute("SELECT form_id, svg, scope_record_id FROM render_options LIMIT 0")
         db.execute("SELECT record_key, reading, evidence FROM claims LIMIT 0")
         rows = db.execute(
-            "SELECT r.record_key, r.source_id, r.role, r.crop_path, r.reading, r.origin, "
-            "r.locator, r.page_id, r.source_record_id, r.reading_evidence, "
-            "f.baseline_svg, "
+            "SELECT r.record_key, r.role, r.crop_path, f.baseline_svg, "
             "COALESCE(o.svg,f.preferred_svg,f.baseline_svg) AS vector, "
-            "COALESCE(o.method,f.method), f.quality_status, "
             "EXISTS(SELECT 1 FROM claims c WHERE c.record_key=r.record_key) AS claimed "
             "FROM records r" + library.JOINS + " ORDER BY r.record_key"
         )
@@ -82,7 +68,6 @@ def catalog_coverage(root, roots):
                 else "whole"
             )
             counts[kind] += 1
-            sources[row["source_id"]]["records"][kind] += 1
             crop = media_path(row["crop_path"], {".png", ".jpg", ".jpeg"}, roots)
             media.add(crop)
             for column in ("vector", "baseline_svg"):
@@ -95,10 +80,10 @@ def catalog_coverage(root, roots):
             raise ValueError("Incomplete catalog joins")
         if not all(counts.values()):
             raise ValueError("Both Forms and Whole must have catalog records")
-    return media, counts, sources
+    return media, sources
 
 
-def supplemental_coverage(root):
+def check_supplemental_coverage(root):
     config, error = library.load_compatibility(root / COMPATIBILITY)
     if error:
         raise ValueError(f"Invalid Library compatibility: {error}")
@@ -107,7 +92,6 @@ def supplemental_coverage(root):
         for alias, name in zip(("corpus", "works"), DATABASES[1:], strict=True):
             uri = (root / name).resolve(strict=True).as_uri() + "?mode=ro&immutable=1"
             db.execute(f"ATTACH DATABASE ? AS {alias}", (uri,))
-        counts = {}
         queries = {
             "work_sources": "SELECT source_id FROM works.work_sources",
             "full_inscriptions": (
@@ -118,8 +102,7 @@ def supplemental_coverage(root):
             "seal_character_index": "SELECT impression_id, character FROM corpus.seal_character_index",
         }
         for table, query in queries.items():
-            counts[table] = db.execute(f"SELECT count(*) FROM ({query})").fetchone()[0]
-            if not counts[table]:
+            if db.execute(f"SELECT 1 FROM ({query}) LIMIT 1").fetchone() is None:
                 raise ValueError(f"Missing runtime coverage: {table}")
         role_parameters = ",".join("?" for _ in library.CHAR_ROLES)
         whole_record = (
@@ -142,21 +125,6 @@ def supplemental_coverage(root):
             library.CHAR_ROLES,
         ).fetchone():
             raise ValueError("Whole inscription has no catalog record")
-    return counts
-
-
-def coverage(root):
-    roots = compatibility(root)
-    media, counts, sources = catalog_coverage(root, roots)
-    tables = supplemental_coverage(root)
-    return (
-        set(DATABASES) | {COMPATIBILITY} | media,
-        {
-            "records": counts,
-            "sources": sources,
-            "tables": tables,
-        },
-    )
 
 
 def runtime_files(required, sources, root):
@@ -170,8 +138,9 @@ def runtime_files(required, sources, root):
     return files
 
 
-def build(data, output, version, revision):
-    validate_identity(version, revision)
+def build(data, output, version):
+    if not isinstance(version, str) or not VERSION.fullmatch(version):
+        raise ValueError("Invalid private-test payload version")
     data, output = (Path(path).resolve(strict=True) for path in (data, output))
     roots = compatibility(data)
     protected = [data, *((data / folder).resolve() for folder in roots.values())]
@@ -185,22 +154,15 @@ def build(data, output, version, revision):
         for name in DATABASES:
             snapshot(source_file(data, name, {}), payload / name)
         shutil.copyfile(source_file(data, COMPATIBILITY, {}), payload / COMPATIBILITY)
-        required, actual = coverage(payload)
-        files = runtime_files(required, actual["sources"], data)
+        media, sources = catalog_coverage(payload, compatibility(payload))
+        check_supplemental_coverage(payload)
+        required = set(DATABASES) | {COMPATIBILITY} | media
+        files = runtime_files(required, sources, data)
         for name in sorted(files - set(DATABASES) - {COMPATIBILITY}):
             target = payload / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source_file(data, name, roots), target)
-        write_json(
-            payload / MANIFEST,
-            {
-                "purpose": PURPOSE,
-                "format": 1,
-                "version": version,
-                "revision": revision,
-                **actual,
-            },
-        )
+        write_json(payload / MANIFEST, {})
         destination.mkdir()
         try:
             payload.rename(destination / "payload")
@@ -212,14 +174,13 @@ def build(data, output, version, revision):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    commands = parser.add_subparsers(dest="command", required=True)
+    commands = parser.add_subparsers(required=True)
     create = commands.add_parser("build")
     create.add_argument("--data", type=Path, required=True)
     create.add_argument("--output", type=Path, required=True)
     create.add_argument("--version", required=True)
-    create.add_argument("--revision", required=True)
     args = parser.parse_args()
-    payload = build(args.data, args.output, args.version, args.revision)
+    payload = build(args.data, args.output, args.version)
     print(json.dumps({"payload": str(payload)}))
     return 0
 

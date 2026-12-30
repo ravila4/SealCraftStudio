@@ -43,7 +43,7 @@ def make_public_release(tmp_path, volume):
             }
         )
     )
-    return build(data, review, volume, "v1", "fixture")
+    return build(data, review, volume, "v1")
 
 
 @pytest.fixture
@@ -182,7 +182,7 @@ def test_production_rejects_private_payload(tmp_path, monkeypatch):
 
     output = tmp_path / "volume"
     output.mkdir()
-    payload = build(make_data(tmp_path / "input"), output, "fixture", "fixture")
+    payload = build(make_data(tmp_path / "input"), output, "fixture")
     monkeypatch.setenv("SEALCRAFT_HOST", "sealcraft.studio")
     monkeypatch.setenv("RAILWAY_VOLUME_MOUNT_PATH", str(output))
     monkeypatch.setenv("SEALCRAFT_DATA_ROOT", str(payload))
@@ -256,9 +256,7 @@ def test_hosted_login_uses_persistent_database_and_https(tmp_path, check):
         import private_library
         from test_private_library import make_data
 
-        release = private_library.build(
-            make_data(tmp_path / "input"), tmp_path, "v1", "fixture"
-        )
+        release = private_library.build(make_data(tmp_path / "input"), tmp_path, "v1")
         env["SEALCRAFT_LOGIN_MODE"] = "private-test"
         env["SEALCRAFT_PRIVATE_GATE_SHA256"] = sha256(b"1" * 64).hexdigest()
     elif check == "production":

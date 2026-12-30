@@ -98,17 +98,12 @@ def inputs(tmp_path):
 
 @pytest.fixture
 def payload(inputs):
-    return private_library.build(*inputs, "fixture-v1", "fixture-revision")
+    return private_library.build(*inputs, "fixture-v1")
 
 
-def test_payload_includes_source_provenance_and_runtime_assets(payload):
+def test_payload_includes_private_marker_and_runtime_assets(payload):
     manifest = library_release.read_json(payload / private_library.MANIFEST)
-    assert "files" not in manifest
-    assert manifest["records"] == {"forms": 1, "whole": 1}
-    assert manifest["sources"]["whole-fixture"]["rights"] == "Unverified"
-    assert manifest["sources"]["whole-fixture"]["records"] == {"forms": 0, "whole": 1}
-    assert "approval" not in manifest["sources"]["whole-fixture"]
-    assert manifest["tables"]["seal_character_index"] == 1
+    assert manifest == {}
     for name in (
         *library_release.DATABASES,
         *library_release.ATTRIBUTION,
@@ -136,7 +131,7 @@ def test_build_rejects_missing_runtime_assets(inputs, name):
     data, output = inputs
     (data / name).unlink()
     with pytest.raises((OSError, ValueError)):
-        private_library.build(data, output, "fixture-v1", "fixture-revision")
+        private_library.build(data, output, "fixture-v1")
     assert list(output.iterdir()) == []
 
 
@@ -164,7 +159,7 @@ def test_build_rejects_incomplete_or_inconsistent_source(inputs, change):
     with closing(sqlite3.connect(data / db_name)) as db, db:
         db.execute(sql)
     with pytest.raises((ValueError, sqlite3.Error)):
-        private_library.build(data, output, "fixture-v1", "fixture-revision")
+        private_library.build(data, output, "fixture-v1")
     assert list(output.iterdir()) == []
 
 
@@ -176,7 +171,7 @@ def test_missing_role_cannot_count_as_a_whole_record(inputs):
             INSERT INTO claims VALUES('whole:1', '王', 'fixture');
         """)
     with pytest.raises(ValueError, match="record role"):
-        private_library.build(data, output, "fixture-v1", "fixture-revision")
+        private_library.build(data, output, "fixture-v1")
 
 
 def test_whole_search_cannot_point_to_a_character_form(inputs):
@@ -188,19 +183,19 @@ def test_whole_search_cannot_point_to_a_character_form(inputs):
             UPDATE claims SET record_key='whole:1' WHERE record_key='form';
         """)
     with pytest.raises(ValueError, match="Whole search"):
-        private_library.build(data, output, "fixture-v1", "fixture-revision")
+        private_library.build(data, output, "fixture-v1")
 
 
 def test_build_leaves_inputs_and_existing_payload_intact(inputs, payload):
     data, output = inputs
     manifest = payload / private_library.MANIFEST
-    original = manifest.read_bytes()
+    manifest.write_text('{"existing": true}')
     with pytest.raises(FileExistsError):
-        private_library.build(data, output, "fixture-v1", "different-revision")
-    assert manifest.read_bytes() == original
+        private_library.build(data, output, "fixture-v1")
+    assert library_release.read_json(manifest) == {"existing": True}
     assert not (data / private_library.MANIFEST).exists()
     with pytest.raises(ValueError, match="overlaps"):
-        private_library.build(data, data, "another", "fixture-revision")
+        private_library.build(data, data, "another")
 
 
 def test_cli_outputs_payload_path(inputs):
@@ -218,8 +213,6 @@ def test_cli_outputs_payload_path(inputs):
             str(output),
             "--version",
             "fixture-v1",
-            "--revision",
-            "fixture-revision",
         ],
         text=True,
     )

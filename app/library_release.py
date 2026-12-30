@@ -82,9 +82,9 @@ def references(release):
         rights = dict(db.execute("SELECT id, rights FROM sources"))
         count = db.execute("SELECT count(*) FROM records").fetchone()[0]
         rows = db.execute(
-            "SELECT "
-            + library.FIELDS
-            + ", EXISTS(SELECT 1 FROM claims c WHERE c.record_key=r.record_key) AS claimed "
+            "SELECT r.role, r.crop_path, f.baseline_svg, "
+            "COALESCE(o.svg,f.preferred_svg,f.baseline_svg) AS vector, "
+            "EXISTS(SELECT 1 FROM claims c WHERE c.record_key=r.record_key) AS claimed "
             "FROM records r" + library.JOINS
         )
         media = set()
@@ -103,7 +103,7 @@ def references(release):
                     media.add(media_path(row[key], {".svg"}, roots))
         if sum(counts.values()) != count or not all(counts.values()):
             raise ValueError("Incomplete catalog joins or missing Library view")
-    return media, counts, rights
+    return media, rights
 
 
 def check_review(review, rights):
@@ -147,11 +147,9 @@ def source_file(data, relative, roots):
     return candidate
 
 
-def build(data, review, output, version, revision):
+def build(data, review, output, version):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}", version):
         raise ValueError("Invalid version")
-    if not revision.strip():
-        raise ValueError("Application revision required")
     data, review, output = map(Path, (data, review, output))
     data, output = data.resolve(strict=True), output.resolve(strict=True)
     roots = compatibility(data)
@@ -174,7 +172,7 @@ def build(data, review, output, version, revision):
         with closing(readonly(release / DATABASES[2], immutable=True)) as db:
             db.execute("SELECT source_id FROM work_sources LIMIT 0")
             db.execute("SELECT record_key FROM full_inscriptions LIMIT 0")
-        media, counts, rights = references(release)
+        media, rights = references(release)
         review_data = read_json(review)
         check_review(review_data, rights)
         write_json(release / REVIEW, review_data)
@@ -183,15 +181,7 @@ def build(data, review, output, version, revision):
             target = release / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source_file(data, name, roots), target)
-        write_json(
-            release / MANIFEST,
-            {
-                "format": 1,
-                "version": version,
-                "revision": revision,
-                "records": counts,
-            },
-        )
+        write_json(release / MANIFEST, {})
         # Exclusive reservation prevents concurrent builders overwriting a release.
         destination.mkdir()
         try:
@@ -204,14 +194,13 @@ def build(data, review, output, version, revision):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    commands = parser.add_subparsers(dest="command", required=True)
+    commands = parser.add_subparsers(required=True)
     create = commands.add_parser("build")
     for name in ("data", "review", "output"):
         create.add_argument("--" + name, type=Path, required=True)
     create.add_argument("--version", required=True)
-    create.add_argument("--revision", required=True)
     args = parser.parse_args()
-    print(build(args.data, args.review, args.output, args.version, args.revision))
+    print(build(args.data, args.review, args.output, args.version))
     return 0
 
 

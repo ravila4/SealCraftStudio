@@ -194,14 +194,12 @@ class ReleaseTests(unittest.TestCase):
         )
 
     def build(self, version="v1"):
-        return build(self.data, self.review, self.output, version, "test-revision")
+        return build(self.data, self.review, self.output, version)
 
     def test_complete_release_with_live_wal(self):
         release = self.build()
         manifest = json.loads((release / "manifest.json").read_text())
-        self.assertEqual(manifest["records"], {"forms": 1, "whole": 1})
-        self.assertEqual(manifest["version"], "v1")
-        self.assertNotIn("files", manifest)
+        self.assertEqual(manifest, {})
         self.assertFalse((release / "codh/unrelated.png").exists())
         self.assertTrue((release / "vectors/baseline.svg").is_file())
         self.assertTrue((release / "corpus/seallib.sqlite").is_file())
@@ -215,10 +213,11 @@ class ReleaseTests(unittest.TestCase):
 
     def test_existing_version_is_preserved(self):
         release = self.build()
-        before = (release / "manifest.json").read_bytes()
+        marker = release / "manifest.json"
+        marker.write_text('{"existing": true}')
         with self.assertRaises(FileExistsError):
             self.build()
-        self.assertEqual((release / "manifest.json").read_bytes(), before)
+        self.assertEqual(json.loads(marker.read_text()), {"existing": True})
 
     def test_missing_rights_review(self):
         self.review.write_text("{}")
@@ -273,8 +272,6 @@ class ReleaseTests(unittest.TestCase):
                            preferred_svg='legacy/vectors/shape.svg'""")
         self.db.commit()
         release = self.build()
-        manifest = json.loads((release / "manifest.json").read_text())
-        self.assertEqual(manifest["records"], {"forms": 1, "whole": 1})
         self.assertTrue((release / "codh/crop.png").is_file())
         self.assertTrue((release / "vectors/shape.svg").is_file())
 
@@ -323,7 +320,7 @@ assert get("/api/media", "key=form&kind=crop", "studio.example.org") == b"synthe
 
     def test_overlapping_output(self):
         with self.assertRaises(ValueError):
-            build(self.data, self.review, self.data, "v1", "test-revision")
+            build(self.data, self.review, self.data, "v1")
 
     @unittest.skipUnless(
         os.environ.get("SEALCRAFT_TEST_IMAGE"), "Requires a locally built image"
