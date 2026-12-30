@@ -328,13 +328,21 @@ if sys.argv[1] == 'production':
     import subprocess
     from uuid import uuid4
 
-    for path in ('/', '/api/catalog', '/api/media', '/auth/session'):
+    for path in ('/', '/privacy.html', '/api/catalog', '/api/media', '/auth/session'):
         assert get(path, False)[0].startswith('403 '), path
         assert get(path, HTTP_X_REAL_IP='invalid')[0].startswith('403 '), path
     assert get('/', HTTP_HOST='other.example.org')[0].startswith('403 ')
     assert get('/healthz', False, HTTP_HOST='healthcheck.railway.app')[0] == '200 OK'
     assert get('/_acceptance')[0].startswith('404 ')
-    assert b'SealCraft' in get('/')[2]
+    assert get('/privacy.html', HTTP_HOST='other.example.org')[0].startswith('403 ')
+    status, headers, body = get('/privacy.html')
+    assert status == '200 OK', (status, body)
+    assert dict(headers)['Content-Type'].startswith('text/html')
+    assert not cookies_from(headers)
+    assert b'<h1>SealCraft Studio privacy notice</h1>' in body
+    home = get('/')[2]
+    assert b'SealCraft' in home
+    assert b'<a href="privacy.html">Privacy notice</a>' in home
     for query, key in (('reading=王', 'form'), ('kind=impressions&reading=王', 'whole:1')):
         status, _, body = get('/api/catalog', QUERY_STRING=query)
         assert status == '200 OK', body
