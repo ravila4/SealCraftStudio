@@ -33,7 +33,7 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
   await send('Page.enable');await send('DOM.enable');await send('Network.enable');
   await send('Emulation.setDeviceMetricsOverride',{width:1240,height:920,deviceScaleFactor:1,mobile:false});
   await send('Page.navigate',{url:'http://127.0.0.1:'+port+'/'});
-  await wait('typeof s!=="undefined"&&s.positions.every(q=>q.glyph)&&!!$("art").querySelector("svg")');
+  await wait('document.readyState==="complete"&&typeof s!=="undefined"&&s.positions.every(q=>q.glyph)&&!!$("art").querySelector("svg")');
   const design=await run('({...s,next:0})');
   assert.equal(await run('$("nameOpen").textContent'),'Translate to Chinese');
   assert(await run('!document.querySelector("#count,#styleName,.subline")'));

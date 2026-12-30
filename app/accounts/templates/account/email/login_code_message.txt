@@ -1,0 +1,9 @@
+{% if zh %}請在 SealCraft 輸入以下驗證碼：
+
+{{ code }}
+
+驗證碼在 {{ minutes }} 分鐘內有效，請勿與他人分享。若你沒有要求登入，請忽略這封信。{% else %}Enter this code in SealCraft to sign in.
+
+{{ code }}
+
+It expires in {{ minutes }} minutes. Keep it private. If you didn’t request this code, ignore this email.{% endif %}

@@ -353,3 +353,36 @@ dialog::backdrop{background:#17110f66}
 #designDialog #designSave{margin-top:14px}
 #designDialog #designApply{margin-top:10px}
 @media(max-width:420px){.outline-comparison{gap:8px}.outline-comparison canvas,.outline-comparison svg{height:140px}}
+
+#accountOpen{border:1px solid var(--line);margin-left:6px}
+#accountOpen.account-avatar{
+ position:relative;display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;
+ padding:0;border:2px solid transparent;border-radius:50%;background:var(--red) padding-box;
+ color:var(--paper);font-size:15px;font-weight:650;line-height:1;letter-spacing:.015em
+}
+#accountOpen.account-avatar:hover{background-color:var(--red-hover)}
+#accountOpen.account-avatar:focus{outline:none}
+#accountOpen.account-avatar:focus-visible:not([data-focus-return="pointer"])::after,
+#accountOpen.account-avatar[data-focus-return="keyboard"]:focus::after{
+ content:"";position:absolute;bottom:-7px;width:36px;border-bottom:4px solid var(--red);border-radius:2px
+}
+#accountOpen.account-avatar span::before,#accountOpen.account-avatar span::after{
+ content:"";position:absolute;left:50%;transform:translateX(-50%);box-sizing:border-box;border:2px solid currentColor
+}
+#accountOpen.account-avatar span::before{top:9px;width:10px;height:10px;border-radius:50%}
+#accountOpen.account-avatar span::after{top:21px;width:20px;height:9px;border-radius:12px 12px 3px 3px}
+@media(forced-colors:active){#accountOpen.account-avatar{border-color:ButtonText}}
+#accountDialog,.auth-window{width:min(400px,calc(100vw - 20px));overflow-wrap:anywhere}
+#accountDialog form,.auth-window{display:grid;gap:10px}
+#accountDialog label{font-weight:600;font-size:14px}
+#accountDialog input,#googleLogin,#signOut{width:100%}
+#accountOr{display:flex;align-items:center;gap:12px;margin:16px 0}
+#accountOr::before,#accountOr::after{content:"";height:1px;flex:1;background:var(--line)}
+#accountLocal,#accountStatus,#signOut{margin-top:16px}
+#accountStatus{color:var(--red)}
+#accountCode{font-variant-numeric:tabular-nums;letter-spacing:.14em}
+.auth-window{margin:8vh auto;padding:18px}
+@media(max-width:370px){
+ .header:has(#accountOpen:not([hidden])) .brand span{display:none}
+ #accountOpen{margin-left:0}
+}

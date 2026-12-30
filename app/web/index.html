@@ -26,6 +26,7 @@
 <script defer src="ui.js"></script>
 <script defer src="form-order.js"></script>
 <script defer src="library-ui.js"></script>
+<script defer src="accounts.js"></script>
 </head>
 <body>
 <header class="header">
@@ -35,6 +36,7 @@
   <button id="libraryOpen" type="button" data-t="library">Library</button>
   <button id="aboutOpen" type="button" data-t="about">About</button>
   <button id="language" type="button">繁體中文</button>
+  <button id="accountOpen" type="button" aria-haspopup="dialog" hidden>Sign in</button>
   <button id="navTrigger" type="button" popovertarget="navMenu" hidden><span aria-hidden="true">⋯</span><span class="sr-only" data-t="moreOptions">More options</span></button>
   <div id="navMenu" popover></div>
  </nav>
@@ -351,6 +353,35 @@
  <label id="customThresholdRow" class="field" hidden><span id="customThresholdLabel" data-t="customThreshold">Detection threshold</span><input id="customThreshold" type="range" min="15" max="200" value="65" step="5" aria-labelledby="customThresholdLabel" aria-describedby="customThresholdHelp"><small id="customThresholdHelp" class="hint" data-t="customThresholdHelp">Higher values exclude faint or translucent pixels.</small></label>
  <p id="customStatus" class="hint" role="status" aria-live="polite"></p>
  <div class="dialog-actions"><button id="customApply" class="primary" type="button" disabled data-t="customApply">Use outline</button></div>
+</dialog>
+<dialog id="accountDialog" aria-labelledby="accountTitle">
+ <div class="dialog-head">
+  <h2 id="accountTitle"></h2>
+  <button type="button" id="accountClose" class="quiet" aria-label="Close">×</button>
+ </div>
+ <div id="accountOptions">
+  <button id="googleLogin" type="button"></button>
+  <p id="accountOr" class="hint"></p>
+  <form id="emailForm">
+   <label for="accountEmail" data-t="accountEmail">Email address</label>
+   <input type="email" id="accountEmail" maxlength="254" required autocomplete="email" autocapitalize="none">
+   <button class="primary" data-t="sendCode">Send sign-in code</button>
+  </form>
+  <p class="hint" id="accountLocal" hidden></p>
+ </div>
+ <form id="codeForm" hidden>
+  <p id="codeAddress"></p>
+  <label for="accountCode" data-t="accountCode">Sign-in code</label>
+  <input id="accountCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required aria-describedby="codeHelp">
+  <p class="hint" id="codeHelp" data-t="codeHelp"></p>
+  <button id="verifyCode" class="primary" data-t="verifyCode">Sign in</button>
+  <button type="button" id="accountBack" class="quiet" data-t="startOver"></button>
+ </form>
+ <div id="signedIn" hidden>
+  <p id="accountAddress"></p>
+  <button id="signOut" type="button" data-t="signOut">Sign out</button>
+ </div>
+ <p id="accountStatus" class="hint" role="status" hidden></p>
 </dialog>
 <dialog id="designDialog" aria-labelledby="designTitle">
  <div class="dialog-head">

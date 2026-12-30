@@ -1267,7 +1267,7 @@ function arrangeHeader(){
   if(menu.contains(focused))trigger.focus();
  }else{
   $('libraryOpen').before($('designOpen'));
-  trigger.before($('aboutOpen'),$('language'));
+  $('accountOpen').before($('aboutOpen'),$('language'));
   if(focused===trigger)$('designOpen').focus();
   else if(focused.closest('nav'))focused.focus();
  }
@@ -1417,7 +1417,7 @@ function setLocale(){
 $('language').onclick=()=>{lang=lang==='en'?'zh':'en';setLocale()};
 
 // Dialog focus cycle
-for(const dlgId of ['fontDialog','aboutDialog','matchDialog','sourceDialog','exportDialog','physicalOrderDialog','designDialog','newSealDialog','customDialog','nameDialog']){
+for(const dlgId of ['fontDialog','aboutDialog','matchDialog','sourceDialog','exportDialog','physicalOrderDialog','designDialog','newSealDialog','customDialog','nameDialog','accountDialog']){
  const dialog=$(dlgId);
  dialog.addEventListener('keydown',e=>{
   if(!dialog.open||e.key!=='Tab'||e.ctrlKey||e.metaKey||e.altKey||e.defaultPrevented)return;

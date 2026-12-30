@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SealCraft</title>
+<link rel="stylesheet" href="/style.css">
+<main class="auth-window">
+<p>{% if ok %}Signed in. Return to SealCraft.{% else %}Sign-in stopped. Return to SealCraft.{% endif %}</p>
+<p lang="zh-Hant">{% if ok %}已登入，請返回 SealCraft。{% else %}登入中止，請返回 SealCraft。{% endif %}</p>
+</main>
+<script src="/account-return.js"></script>
+</html>
