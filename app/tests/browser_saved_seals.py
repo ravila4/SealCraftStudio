@@ -161,11 +161,42 @@ def exercise(browser, origin, chinese, key, width):
         "隱私權聲明" if chinese else "Privacy notice"
     )
     click("accountClose")
+    page.set_viewport_size({"width": width, "height": 320})
     nav("aboutOpen")
     assert page.inner_text('#aboutDialog a[href="/source-credits"]') == (
         "歷史字形來源與授權" if chinese else "Historical forms source credits"
     )
-    click("aboutClose")
+    dialog = page.locator("#aboutDialog")
+    assert dialog.locator("section > h3").all_inner_texts() == (
+        ["關於", "授權"] if chinese else ["About", "Licenses"]
+    )
+    about, licenses = dialog.locator("section").all()
+    for phrase in (
+        ["SYUSIK", "女性擁有", "美國德拉瓦州", "中國的合作夥伴", "本地工匠", "SealCraft", "開放原始碼", "印章"]
+        if chinese else
+        ["SYUSIK", "woman-owned", "Delaware, USA", "partners in China", "local craftsmen",
+         "SealCraft", "open-source", "designing seals"]
+    ):
+        assert phrase in about.inner_text()
+    code = licenses.locator('a[href="https://github.com/ravila4/SealCraftStudio/blob/main/LICENSE"]')
+    assert code.inner_text() == (
+        "SealCraft Studio 原始碼 — MIT 授權條款" if chinese else "SealCraft Studio code — MIT License"
+    )
+    assert licenses.locator(".license-links a").count() == 8
+    assert dialog.evaluate("d => d.scrollWidth <= d.clientWidth")
+    assert page.locator("#aboutClose:focus").count()
+    links = licenses.locator("a").all()
+    page.keyboard.press("Shift+Tab")
+    assert links[-1].evaluate("a => document.activeElement === a")
+    for control in [page.locator("#aboutClose"), *links, page.locator("#aboutClose")]:
+        page.keyboard.press("Tab")
+        assert control.evaluate("""a => {
+            const r = a.getBoundingClientRect(), d = a.closest('dialog').getBoundingClientRect();
+            return document.activeElement === a && r.top >= d.top && r.bottom <= d.bottom;
+        }""")
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#aboutOpen:focus, #navTrigger:focus")
+    page.set_viewport_size({"width": width, "height": 850})
     assert page.text_content("#mySeals") == ("我的印章" if chinese else "My Seals")
     nav("mySeals")
     page.wait_for_selector("#sealsEmpty")

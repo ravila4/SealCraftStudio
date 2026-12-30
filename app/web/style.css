@@ -161,6 +161,10 @@ dialog::backdrop{background:#17110f66}
 .evidence{font-size:12px;overflow-wrap:anywhere}
 .evidence dt{color:var(--muted);font-weight:650;margin:8px 0 2px}
 .evidence dd{margin:0}
+#aboutDialog{scroll-padding-block:16px}
+#aboutDialog h3{font-size:16px;color:var(--ink)}
+#aboutDialog p{font-size:14px;line-height:1.6}
+#aboutDialog p+p{margin-top:8px}
 .license-links{margin:12px 0;padding-left:18px;font-size:13px;line-height:1.7}
 .export-summary{margin:12px 0;padding:12px;background:#f1e9dd;border-radius:10px;font-size:14px}
 .export-summary p{margin-top:6px}

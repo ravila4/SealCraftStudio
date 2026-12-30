@@ -142,8 +142,9 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
   assert(await run('$("exportBody").querySelector("strong").textContent===tr("layerInfo")&&!$("exportBody").textContent.includes("Inkscape")'));
   await click('$("artExport")');
   assert(await run('$("exportMessage").textContent===tr("exportReady")'));
-  for(let i=0;i<100&&!fs.existsSync(path.join(out,'sealcraft-seal.svg'));i++)await delay(100);
-  assert.equal(fs.readFileSync(path.join(out,'sealcraft-seal.svg'),'utf8'),final);await click('$("exportClose")');
+  const exported=path.join(out,'sealcraft-seal.svg'),bytes=Buffer.byteLength(final);
+  for(let i=0;i<100&&fs.statSync(exported,{throwIfNoEntry:false})?.size!==bytes;i++)await delay(100);
+  assert.equal(fs.readFileSync(exported,'utf8'),final);await click('$("exportClose")');
   if(process.argv[4]){
    fs.copyFileSync(process.argv[4],path.join(out,'existing.seallib.json'));
    await reopen('existing.seallib.json');
