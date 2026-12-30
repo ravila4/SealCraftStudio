@@ -78,6 +78,9 @@ def homepage(browser, origin):
     assert page.reload().status == 200
     assert page.url == root
     assert page.goto(root + "privacy.html").status == 200
+    contact = page.locator('a[href^="mailto:"]')
+    assert contact.inner_text() == "info@syusik.com"
+    assert contact.get_attribute("href") == "mailto:info@syusik.com"
     page.click('a[href="./"]')
     page.wait_for_url(root)
     assert page.goto(root + "other/index.html").status == 404
