@@ -7,7 +7,7 @@ const en={
  moreOptions:'More options',unsaved:'Unsaved changes',
  advanced:'Edit characters',done:'Done',designFile:'Design file',about:'About',export:'Export SVG',
  style:'Style',face:'Face',layout:'Layout',finish:'Finish',
- previewPartial:'Select to load remaining forms',nextLook:'Choose a look',nextLayout:'Arrange characters',nextFinish:'Choose ink & border',viewSeal:'View seal',saveDesignShort:'Save design',editText:'Edit inscription',sourceForms:'Source forms',sourcePack:'Load source-form pack (.json)',sourceFormsHint:'Import additional local forms.',sourceLabel:'Source label',sourceLoaded:'Source forms loaded. Choose one for this character.',sourceInvalid:'Could not read this source-form pack.',sourceNoMatch:'No loaded source forms for this character.',chooseStyle:'Starting looks',resetLook:'Reset look',groupSealie:'Small Seal / Sealie',groupWenkai:'Modern Kai / WenKai',
+ previewPartial:'Select to load remaining forms',nextLook:'Choose a look',nextLayout:'Arrange characters',nextFinish:'Choose ink & border',saveDesignShort:'Save design',editText:'Edit inscription',sourceForms:'Source forms',sourcePack:'Load source-form pack (.json)',sourceFormsHint:'Import additional local forms.',sourceLabel:'Source label',sourceLoaded:'Source forms loaded. Choose one for this character.',sourceInvalid:'Could not read this source-form pack.',sourceNoMatch:'No loaded source forms for this character.',chooseStyle:'Starting looks',resetLook:'Reset look',groupSealie:'Small Seal / Sealie',groupWenkai:'Modern Kai / WenKai',
  useLocalFont:'Use your own font (.ttf or .otf)',
  'sealie-classic':'Classic Vermilion','sealie-intaglio':'Carved Intaglio','sealie-bold':'Bold Seal','sealie-slender':'Slender Fine',
  'wenkai-classic':'Modern Kai','wenkai-intaglio':'Modern Intaglio',
@@ -53,7 +53,7 @@ const en={
  missingTail:'.',missingBothTail:'. Edit the inscription or choose a local font.',
  unsupportedChars:'includes a special mark that isn’t supported. Try typing the plain character instead.',
  stripVariation:'Use base character without mark',
- editCancelled:'Change cancelled — previous seal kept.',
+ editCancelled:'Edit cancelled.',
  invalidText:'Enter 1 to 12 characters.',invalidShape:'That outline proportion isn’t valid.',
  clipNotice:'may extend past the face and be clipped.',partialCut:'may extend outside its white-cut area.',
  overlapNotice:'may overlap a neighbor.',unfit:'Couldn’t fit safely inside the current border.',
@@ -62,6 +62,11 @@ const en={
  sealCandidates:'Small Seal forms in this font',fontApplied:'Font applied. Undo reverts.',
  fontReady:'Ready',fontVariable:'Variable fonts aren’t supported — please choose a static font file.',
  fontUnreadable:'Couldn’t read that font file.',noFont:'Choose a font file to check coverage.',
+ aboutHeading:'About',
+ aboutBusiness:'SYUSIK is a small, woman-owned business based in Delaware, USA. We work with partners in China and local craftsmen.',
+ aboutStudio:'SealCraft Studio is an open-source application for designing seals in Chinese seal script. You can arrange the characters, adjust the border and export your design as an SVG.',
+ licensesHeading:'Licenses',
+ aboutCode:'SealCraft Studio code — MIT License',
  aboutTitle:'About & licenses',aboutLxgwSeal:'LXGW Seal alpha — SIL OFL 1.1',aboutWenkai:'LXGW WenKai v1.530 — SIL OFL 1.1',aboutCns:'CNS Shuowen EBAS',aboutUnicodeLicense:'Unicode License V3',
  matchTitle:'Keep your character edits',matchHint:'Confirm how existing edited characters carry over into the new inscription.',
  manual:'Adjust individual matches',resetSuggestion:'Reset suggestion',cancel:'Cancel',applyMatches:'Apply',
@@ -93,7 +98,7 @@ const zh={
  moreOptions:'更多選項',unsaved:'尚未儲存變更',
  advanced:'編輯字位',done:'完成',designFile:'設計檔',about:'關於',export:'匯出 SVG',
  style:'風格',face:'印形',layout:'章法',finish:'印樣',
- previewPartial:'選用後載入其餘字形',nextLook:'選擇風格',nextLayout:'安排字位',nextFinish:'選擇印色與邊框',viewSeal:'查看印樣',saveDesignShort:'儲存設計',editText:'編輯印文',sourceForms:'來源字形',sourcePack:'載入來源字形包 (.json)',sourceFormsHint:'匯入其他本機字形。',sourceLabel:'來源標註',sourceLoaded:'已載入來源字形，請選擇此字的字形。',sourceInvalid:'無法讀取此來源字形包。',sourceNoMatch:'目前沒有此字的來源字形。',chooseStyle:'起始風格',resetLook:'重設風格',groupSealie:'小篆 / Sealie',groupWenkai:'現代楷書 / 霞鶩文楷',
+ previewPartial:'選用後載入其餘字形',nextLook:'選擇風格',nextLayout:'安排字位',nextFinish:'選擇印色與邊框',saveDesignShort:'儲存設計',editText:'編輯印文',sourceForms:'來源字形',sourcePack:'載入來源字形包 (.json)',sourceFormsHint:'匯入其他本機字形。',sourceLabel:'來源標註',sourceLoaded:'已載入來源字形，請選擇此字的字形。',sourceInvalid:'無法讀取此來源字形包。',sourceNoMatch:'目前沒有此字的來源字形。',chooseStyle:'起始風格',resetLook:'重設風格',groupSealie:'小篆 / Sealie',groupWenkai:'現代楷書 / 霞鶩文楷',
  useLocalFont:'使用本機字型 (.ttf 或 .otf)',
  'sealie-classic':'經典朱文','sealie-intaglio':'古樸白文','sealie-bold':'厚重篆刻','sealie-slender':'清雅細朱',
  'wenkai-classic':'現代楷印','wenkai-intaglio':'現代白文',
@@ -123,7 +128,7 @@ const zh={
  orderGroups:'閱讀分組',orderSequence:'閱讀順序',showOrder:'顯示閱讀順序編號',orderPreview:'印樣閱讀順序編號',
  chooseFinish:'印色與邊框',relief:'朱文',intaglio:'白文',mixed:'朱白相間',
  border:'邊框',singleBorder:'單框',doubleBorder:'雙框',brokenBorder:'斷續框',noneBorder:'無框',
- borderWidth:'邊框粗細',irregular:'邊框質感',wear:'印面磨損',weight:'筆畫加粗',
+ borderWidth:'邊框粗細',irregular:'邊框質感',wear:'印面磨損',weight:'筆畫粗細',
  variation:'換一組紋理',resetFinish:'重設印樣',
  borderLimited:'此彎曲輪廓不支援雙框，保留單框。',
  placement:'位置與印色',editHint:'在印面上拖曳，或使用方向鍵與滑桿。只移動目前字位。',
@@ -139,7 +144,7 @@ const zh={
  missingTail:'。',missingBothTail:'。請修改印文，或選用本機字型。',
  unsupportedChars:'含有不支援的特殊符號，請改輸入一般字元。',
  stripVariation:'改用不含變體符號的原字',
- editCancelled:'已取消變更，保留原印章。',
+ editCancelled:'已取消變更。',
  invalidText:'請輸入 1 至 12 個字。',invalidShape:'此輪廓比例無法套用。',
  clipNotice:'可能超出印面邊界並被裁切。',partialCut:'可能超出白文底塊範圍。',
  overlapNotice:'可能與鄰字重疊。',unfit:'目前邊框下無法安全放入此字。',
@@ -148,6 +153,11 @@ const zh={
  sealCandidates:'此字型內的小篆字形',fontApplied:'已套用字型；可復原。',
  fontReady:'已就緒',fontVariable:'不支援可變字型，請選取靜態字型檔。',
  fontUnreadable:'無法讀取此字型檔。',noFont:'請選取字型檔以檢查支援情形。',
+ aboutHeading:'關於',
+ aboutBusiness:'SYUSIK 是一家由女性擁有的小型企業，位於美國德拉瓦州。我們與中國的合作夥伴及本地工匠合作。',
+ aboutStudio:'SealCraft Studio 是一款用於設計篆書印章的開放原始碼應用程式。您可以排列印文、調整邊框，並將設計匯出為 SVG 檔案。',
+ licensesHeading:'授權',
+ aboutCode:'SealCraft Studio 原始碼 — MIT 授權條款',
  aboutTitle:'關於與授權',aboutLxgwSeal:'霞鶩篆書 alpha — SIL OFL 1.1',aboutWenkai:'霞鶩文楷 v1.530 — SIL OFL 1.1',aboutCns:'全字庫說文解字 EBAS',aboutUnicodeLicense:'Unicode 授權 V3',
  matchTitle:'保留既有修改',matchHint:'確認已修改字位在新印文中的對應方式。',
  manual:'調整個別對應',resetSuggestion:'重設建議',cancel:'取消',applyMatches:'套用',
@@ -174,8 +184,8 @@ const zh={
  close:'關閉',previewPlace:'點選印面上的字即可編輯'
 };
 
-Object.assign(en,{chooseAnotherFont:'Choose another font',chooseStyle:'Stroke style',chooseFinish:'Texture & wear',placement:'Placement',useLookForm:'Reset this form',sealDimensions:'Seal dimensions',widthMm:'Width (mm)',heightMm:'Height (mm)',applyDimensions:'Apply dimensions',clearDimensions:'Clear dimensions',dimensionsHint:'Sets the seal proportions and SVG page size.',fontFamily:'Font for the inscription',fontReplacement:'Choosing a font replaces all forms, including historical choices. Undo restores them.',fontVariants:'Variants for this character',individualInk:'Individual character ink',fontAll:'Apply font to inscription',polarityTitle:'Ink polarity'});
-Object.assign(zh,{chooseAnotherFont:'選擇其他字型',chooseStyle:'筆畫風格',chooseFinish:'質感與磨損',placement:'位置調整',useLookForm:'重設此字形',sealDimensions:'印章尺寸',widthMm:'寬度（毫米）',heightMm:'高度（毫米）',applyDimensions:'套用尺寸',clearDimensions:'清除尺寸',dimensionsHint:'設定印面比例及 SVG 頁面尺寸。',fontFamily:'整體印文字型',fontReplacement:'選擇字型會替換所有字形（包括歷史字形）。可復原。',fontVariants:'此字的異體字形',individualInk:'個別文字朱白',fontAll:'套用字型至印文',polarityTitle:'朱白文'});
+Object.assign(en,{chooseAnotherFont:'Choose another font',chooseStyle:'Weight presets',chooseFinish:'Texture & wear',placement:'Placement',useLookForm:'Reset this form',sealDimensions:'Seal dimensions',widthMm:'Width (mm)',heightMm:'Height (mm)',applyDimensions:'Apply dimensions',clearDimensions:'Clear dimensions',dimensionsHint:'Sets the seal proportions and SVG page size.',fontFamily:'Font for the inscription',fontReplacement:'Choosing a font replaces all forms, including historical choices. Undo restores them.',fontVariants:'Variants for this character',individualInk:'Individual character ink',fontAll:'Apply font to inscription',polarityTitle:'Ink polarity'});
+Object.assign(zh,{chooseAnotherFont:'選擇其他字型',chooseStyle:'預設筆畫粗細',chooseFinish:'質感與磨損',placement:'位置調整',useLookForm:'重設此字形',sealDimensions:'印章尺寸',widthMm:'寬度（毫米）',heightMm:'高度（毫米）',applyDimensions:'套用尺寸',clearDimensions:'清除尺寸',dimensionsHint:'設定印面比例及 SVG 頁面尺寸。',fontFamily:'整體印文字型',fontReplacement:'選擇字型會替換所有字形（包括歷史字形）。可復原。',fontVariants:'此字的異體字形',individualInk:'個別文字朱白',fontAll:'套用字型至印文',polarityTitle:'朱白文'});
 Object.assign(en,{characters:'Characters',placement:'Placement & weight',newSeal:'New seal',characterWeight:'Character weight',characterWeightHint:'Negative adjustments thin the strokes. Strong thinning may remove fine details.',newUnsaved:'You have unsaved work. Save your design before starting a new seal, or discard the changes. Undo can recover the previous design during this session.',saveAndNew:'Save and start new',discardAndNew:'Discard and start new'});
 Object.assign(zh,{characters:'文字',placement:'位置與粗細',newSeal:'新建印章',characterWeight:'個別筆畫粗細',characterWeightHint:'負值可讓筆畫變細。過度變細可能使細節消失。',newUnsaved:'尚有未儲存的修改。請先儲存設計，或放棄修改後開始新印章。本次工作期間可使用復原取回先前的設計。',saveAndNew:'儲存並新建',discardAndNew:'放棄並新建'});
 Object.assign(en,{moveCharacters:'Move characters',doneMoving:'Done moving',previewPlace:'Click a character to move it'});
@@ -207,7 +217,7 @@ Object.assign(zh,{
  customDimensions:'輪廓不適合目前比例。請清除或調整印面尺寸後再試。'
 });
 Object.assign(en,{
- physicalOrder:'Order a physical seal',physicalOrderComingSoon:'Coming soon · Explore options with SYUSIK',
+ physicalOrder:'Order a physical seal',physicalOrderComingSoon:'Coming soon from SYUSIK',
  physicalOrderIntro:'Ordering is not available yet. Explore three proposed ways to turn your design into a physical seal with SYUSIK.',
  physicalArtist:'Talk directly with a SYUSIK artist',physicalArtistHint:'Discuss your design, stone and carving preferences.',
  physicalStock:'Match to a SYUSIK in-stock stone',physicalStockHint:'Explore stones suited to the style and shape of your seal.',
@@ -218,7 +228,7 @@ Object.assign(en,{
  physicalCustomUnavailable:'Custom-made stone requests are not available yet.'
 });
 Object.assign(zh,{
- physicalOrder:'訂製實體印章',physicalOrderComingSoon:'即將推出 · 探索 SYUSIK 的選項',
+ physicalOrder:'訂製實體印章',physicalOrderComingSoon:'SYUSIK 即將推出',
  physicalOrderIntro:'訂製服務尚未開放。目前可先了解與 SYUSIK 合作製作實體印章的三種構想。',
  physicalArtist:'直接與 SYUSIK 藝術家洽談',physicalArtistHint:'討論印章設計、印材及篆刻偏好。',
  physicalStock:'配對 SYUSIK 現貨印石',physicalStockHint:'探索適合印章風格及形狀的現貨印石。',
@@ -328,6 +338,7 @@ function cffScalars(chars,extra=[]){
  return [...cps];
 }
 async function requestCff(cps,bytes=null){
+ if(location.protocol==='file:')throw Error('CFF_EXTRACTOR_UNAVAILABLE');
  const url='/api/cff-outline?'+new URLSearchParams({scalars:cps.join(',')});
  const response=await fetch(url,bytes?{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:bytes}:undefined);
  if(!response.ok)throw Error('CFF_EXTRACTOR_UNAVAILABLE');
@@ -479,14 +490,12 @@ function placementWarnings(a){
 function renderArt(){
  const a=C.layered(s,G,'main',{label:lang==='zh'?'即時印樣':'Live seal'});lastScene=a;
  $('art').innerHTML=a.svg;
- $('miniText').textContent=S.inscriptionText(s);
- $('miniShape').textContent=tr(s.shape)+' / '+familyName(fontRef());
  if(tab==='layout')renderReadingOrder();
 
  const n=s.positions.length;
 
  const filled=a.regions.filter(r=>r.glyph&&r.placement.valid).length;
- $('status').textContent=statusNote||(filled<n?`${filled}/${n}`:'');
+ $('status').textContent=statusNote?tr(statusNote):(filled<n?`${filled}/${n}`:'');
 
  // Pending custom font reselect bar (strict exact-file restoration after reload)
  const pendingPos=s.positions.filter(q=>q.pendingFont);
@@ -551,6 +560,7 @@ function render(forceText=false){
  const whole=!!s.whole;
  for(const el of [$('inscription'),$('nameOpen'),document.querySelector('.samples'),document.querySelector('.workspace-foot'),document.querySelector('.tools-top')])if(el)el.hidden=whole;
  $('wholePanel').hidden=!whole;
+ syncEditor();
  for(const el of document.querySelectorAll('[data-panel]'))el.hidden=whole||el.dataset.panel!==tab;
  if(whole){
   const a=C.layered(s,G,'main');lastScene=a;
@@ -567,22 +577,75 @@ function render(forceText=false){
  renderPanel();
 }
 
-function setTab(k,scroll=false){
+const compactStudio=matchMedia('(max-width:799px),(max-width:959px) and (max-height:500px)');
+let panelOpen=false;
+function arrangeTools(){
+ const top=document.querySelector('.tools-top');
+ if(compactStudio.matches)$('editor').after(top);
+ else $('editor').before(top);
+}
+arrangeTools();
+function syncEditor(){
+ const compact=compactStudio.matches,whole=!!s.whole;
+ const editor=$('editor'),delivery=$('delivery');
+ const destination=compact?$(whole?'wholePanel':'finishPanel'):$('workspace');
+ if(delivery.parentElement!==destination){
+  if(compact)destination.prepend(delivery);
+  else destination.append(delivery);
+ }
+ editor.hidden=compact&&!whole&&!panelOpen;
+ $('panelClose').hidden=!compact||whole||!panelOpen;
+ $('workspace').classList.toggle('editing',!$('panelClose').hidden);
+ $('art').setAttribute('aria-expanded',String(!editor.hidden&&tab==='advanced'&&!whole));
+ for(const button of $('tabs').querySelectorAll('button')){
+  const active=!editor.hidden&&button.dataset.tab===tab;
+  button.setAttribute('aria-pressed',String(active));
+  button.setAttribute('aria-controls','editor');
+  if(compact)button.setAttribute('aria-expanded',String(active));
+  else button.removeAttribute('aria-expanded');
+ }
+ editor.setAttribute('aria-labelledby',whole?'wholePanelTitle':tab+'PanelTitle');
+}
+function closePanel(){
+ panelOpen=false;
+ $('localTransforms').open=false;
+ syncEditor();
+ renderArt();
+ $('tabs').querySelector('[data-tab="'+tab+'"]').focus();
+}
+$('panelClose').onclick=closePanel;
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&!e.defaultPrevented&&!$('panelClose').hidden&&!document.querySelector('dialog[open],:popover-open')){
+  e.preventDefault();
+  closePanel();
+ }
+});
+compactStudio.addEventListener('change',()=>{
+ const focus=document.activeElement;
+ const actionFocused=$('delivery').contains(focus);
+ arrangeTools();
+ if(compactStudio.matches&&actionFocused&&!s.whole)setTab('finish');
+ else{
+  const moving=!$('guide').hidden;
+  panelOpen=compactStudio.matches&&(moving||$('editor').contains(focus));
+  syncEditor();
+  if(moving&&$('guide').contains(focus))$('localTransforms').scrollIntoView({block:'start'});
+ }
+ if(focus===$('panelClose'))$('tabs').querySelector('[data-tab="'+tab+'"]').focus();
+ else if(actionFocused||$('tabs').contains(focus))focus.focus();
+});
+function setTab(k,focusPanel=false){
  if(s.whole)return;
  if(k==='advanced'&&tab!=='advanced')$('localTransforms').open=false;
  if(k==='style'&&tab!=='style'&&C.polarity(s)==='mixed')$('individualInk').open=true;
  tab=k;
+ if(compactStudio.matches&&!panelOpen)document.querySelector('.entry').scrollTop=0;
+ panelOpen=compactStudio.matches;
  for(const el of document.querySelectorAll('[data-panel]'))el.hidden=el.dataset.panel!==k;
- for(const el of $('tabs').querySelectorAll('button'))el.setAttribute('aria-pressed',String(el.dataset.tab===k));
- $('art').setAttribute('aria-expanded',String(k==='advanced'));
+ syncEditor();
  renderArt();renderPanel();
- if(scroll)scrollToTools();
-}
-function scrollToTools(){
- if(typeof matchMedia==='function'&&matchMedia('(max-width:799px)').matches&&typeof window!=='undefined'){
-  const y=$('tools').getBoundingClientRect().top+window.scrollY-8;
-  window.scrollTo({top:Math.max(0,y),behavior:'auto'});
- }
+ $('editor').scrollTop=0;
+ if(focusPanel&&compactStudio.matches)$('editor').focus({preventScroll:true});
 }
 
 function rangeHTML(scope,key,label,min,max,step,value,unit='',mult=1){
@@ -594,12 +657,12 @@ function renderStyles(){
  $('individualInk').hidden=s.positions.length<2;
  $('polarities').innerHTML=keys.map(k=>{const q=stateCopy();C.setPolarity(q,k);return choice('data-polarity="'+k+'"',tr(k==='red'?'relief':k==='white'?'intaglio':'mixed'),C.layered(q,G,'pol-'+k).svg,C.polarity(s)===k)}).join('');
  $('occurrenceInk').innerHTML=s.positions.map((q,i)=>'<label class="field"><span>'+ (i+1)+' '+esc(q.char)+'</span><select data-occ-ink="'+q.id+'">'+['red','white'].map(k=>'<option value="'+k+'"'+(q.polarity===k?' selected':'')+'>'+esc(tr(k==='red'?'relief':'intaglio'))+'</option>').join('')+'</select></label>').join('');
- $('stylePresets').innerHTML=['sealie-classic','sealie-bold','sealie-slender'].map((id,i)=>{
+ $('stylePresets').innerHTML=['sealie-slender','sealie-classic','sealie-bold'].map((id,i)=>{
   const trial=stateCopy();C.applyPreset(trial,id,G);
-  const name=(lang==='zh'?['經典','粗筆','細筆']:['Classic','Bold','Fine'])[i];
-  return choice('data-preset="'+id+'"',name,C.layered(trial,G,'stroke-'+id).svg,s.weight===trial.weight);
+  const name=(lang==='zh'?['細筆','經典','粗筆']:['Fine','Classic','Bold'])[i];
+  return choice('data-preset="'+id+'"',name,C.layered(trial,G,'stroke-'+id).svg,s.weight===trial.weight,String(trial.weight));
  }).join('');
- $('styleControls').innerHTML=rangeHTML('global','weight','weight',0,.8,.05,s.weight);
+ $('styleControls').innerHTML=rangeHTML('global','weight','weight',0,.8,.01,s.weight);
 }
 
 function renderFace(){
@@ -814,9 +877,11 @@ function finishRange(e){
 document.addEventListener('input',setRange);
 document.addEventListener('change',finishRange);
 
-// Preset selection (lazy-loads full font only if inscription needs non-starter characters)
 $('stylePresets').onclick=e=>{
- const id=getCard(e,'preset');if(id)action('stroke style',()=>C.applyPreset(s,id,G));
+ const id=getCard(e,'preset');
+ if(!id)return;
+ action('stroke weight',()=>C.applyPreset(s,id,G));
+ restore('stylePresets','[data-preset="'+id+'"]');
 };
 $('coverageFonts').onclick=()=>{setTab('advanced',true);$('fontFamilyBlock').scrollIntoView({block:'nearest'})};
 $('fontFamilies').onclick=e=>{
@@ -840,11 +905,14 @@ $('coverageSource').onclick=()=>{
  if(missing)s.active=missing.id;
  setTab('advanced',true);$('makerHistorical').scrollIntoView({block:'nearest'});
 };
-$('coverageEdit').onclick=()=>{$('text').focus();$('workspace').scrollIntoView?.({block:'start'})};
-$('miniBack').onclick=()=>{$('workspace').scrollIntoView?.({block:'start'});$('art').focus({preventScroll:true})};
+$('coverageEdit').onclick=()=>{if(panelOpen)closePanel();$('text').focus()};
 
 // Tabs, Face, Layout, Finish, Undo
-$('tabs').onclick=e=>{const k=getCard(e,'tab');if(k)setTab(k,false)};
+$('tabs').onclick=e=>{
+ const k=getCard(e,'tab');if(!k)return;
+ if(panelOpen&&tab===k)closePanel();
+ else setTab(k,e.detail===0);
+};
 $('art').onclick=e=>{
  if(s.whole)return;
  if(e?.detail>0&&lastScene){
@@ -858,7 +926,8 @@ $('art').onclick=e=>{
  openMovement();
 };
 function openMovement(){
- setTab('advanced',false);$('localTransforms').open=true;renderArt();
+ setTab('advanced');$('localTransforms').open=true;renderArt();
+ $('localTransforms').scrollIntoView({block:'start'});
  $('guide').querySelector('[data-pos="'+s.active+'"]')?.focus({preventScroll:true});
 }
 $('moveCharacters').onclick=()=>{
@@ -1010,7 +1079,11 @@ function finishDrag(e,mouse=false,cancel=false){
 $('localTransforms').addEventListener('toggle',()=>{
  if(tab!=='advanced'||s.whole)return;
  if(drag&&!$('localTransforms').open){const d=drag;finishDrag({pointerId:d.pointer},d.pointer===null)}
- else renderArt();
+ else{
+  const focused=$('guide').contains(document.activeElement);
+  renderArt();
+  if(focused)restore('guide','path[data-pos="'+s.active+'"]');
+ }
 });
 const guide=$('guide');
 guide.addEventListener('pointerdown',e=>startDrag(e));
@@ -1045,7 +1118,6 @@ async function commitInscription(plan,map){
   statusNote='';
   if($('matchDialog').open)$('matchDialog').close();
   render(true);
-  if(tab==='face')scrollToTools();
  }catch(err){
   if(serial===loadSerial)warnText(String(err.message||err));
  }
@@ -1062,7 +1134,6 @@ function changeText(text){
      if(S.wordRows(s)&&S.availableModes(s).includes('wide'))s.layout='wide';
     });
    }else $('text').value=S.inscriptionText(s);
-   if(tab==='face')scrollToTools();
    return;
   }
   const removedEdited=s.positions.some(q=>!Object.values(plan.forced).includes(q.id)&&C.editedOccurrence(q));
@@ -1103,8 +1174,14 @@ $('matchChoices').onchange=e=>{
 };
 $('matchReset').onclick=()=>{choices={};renderMatches()};
 $('matchApply').onclick=()=>{if(pending&&suggestion)commitInscription(pending,suggestion)};
-$('matchCancel').onclick=$('matchClose').onclick=()=>{statusNote=tr('editCancelled');$('matchDialog').close()};
-$('matchDialog').addEventListener('close',()=>{const cancelled=!!pending;pending=null;choices={};if(cancelled){$('text').value=S.inscriptionText(s);renderArt();}$('text').focus()});
+$('matchCancel').onclick=$('matchClose').onclick=()=>{statusNote='editCancelled';$('matchDialog').close()};
+$('matchDialog').addEventListener('close',()=>{
+ const cancelled=!!pending;
+ pending=null;choices={};
+ if(cancelled){$('text').value=S.inscriptionText(s);renderArt()}
+ $('text').focus();
+ $('text').scrollIntoView({block:'nearest'});
+});
 
 // Custom local font modal (strict in-memory parsing + hash-checked design restoration)
 function openFontDialog(){renderFontDialog();$('fontDialog').showModal();$('fontClose').focus()}
@@ -1207,9 +1284,11 @@ $('source').onclick=()=>{
 };
 $('sourceClose').onclick=()=>$('sourceDialog').close();
 
-en.sourceCredits='Library source credits';
-zh.sourceCredits='印譜資料來源與授權';
-if(location.protocol!=='file:'){
+en.sourceCredits='Historical forms source credits';
+zh.sourceCredits='歷史字形來源與授權';
+if(location.protocol==='file:'){
+ document.querySelector('.brand').href='./index.html';
+}else{
  const item=document.createElement('li'),link=document.createElement('a');
  link.href='/source-credits';
  link.dataset.t='sourceCredits';
@@ -1265,11 +1344,6 @@ for(const choice of physicalOrderChoices)choice.onclick=()=>{
 $('physicalOrderClose').onclick=$('physicalOrderDone').onclick=()=>physicalOrderDialog.close();
 physicalOrderDialog.addEventListener('close',()=>$('physicalOrderOpen').focus({preventScroll:true}));
 
-const deliveryBar=document.querySelector('.delivery');
-new ResizeObserver(()=>{
- deliveryBar.closest('.studio').style.setProperty('--delivery-height',Math.ceil(deliveryBar.getBoundingClientRect().height)+'px');
-}).observe(deliveryBar,{box:'border-box'});
-
 function downloadFile(content,type,name){
  const url=URL.createObjectURL(new Blob([content],{type})),a=document.createElement('a');
  a.href=url;a.download=name;try{a.click()}finally{setTimeout(()=>URL.revokeObjectURL(url),1000)}
@@ -1279,18 +1353,18 @@ function downloadFile(content,type,name){
 function designError(err){
  return tr({UNSUPPORTED_NODE_EDITS:'designNodeEdits',UNBUNDLED_HISTORICAL_SOURCE:'designUnbundled',SOURCE_TRACE_CHANGED:'designTraceChanged',LEGACY_TRACE_EDITS_UNSUPPORTED:'designTraceEdits',LEGACY_TRACE_LAYOUT_UNSUPPORTED:'designTraceLayout'}[err?.message]||'designInvalid');
 }
-const narrowHeader=matchMedia('(max-width:799px)');
+const narrowHeader=matchMedia('(max-width:959px)');
 function arrangeHeader(){
  const menu=$('navMenu'),trigger=$('navTrigger');
  const focused=document.activeElement;
  if(menu.matches(':popover-open'))menu.hidePopover();
  trigger.hidden=!narrowHeader.matches;
  if(narrowHeader.matches){
-  menu.append($('designOpen'),$('mySeals'),$('language'),$('aboutOpen'));
+  menu.append($('designOpen'),$('mySeals'),$('language'),$('aboutOpen'),$('privacyLink'));
   if(menu.contains(focused))trigger.focus();
  }else{
   $('libraryOpen').before($('designOpen'),$('mySeals'));
-  $('accountOpen').before($('aboutOpen'),$('language'));
+  $('accountOpen').before($('aboutOpen'),$('privacyLink'),$('language'));
   if(focused===trigger)$('designOpen').focus();
   else if(focused.closest('nav'))focused.focus();
  }
@@ -1298,7 +1372,7 @@ function arrangeHeader(){
 narrowHeader.addEventListener('change',arrangeHeader);
 arrangeHeader();
 $('navMenu').addEventListener('click',event=>{
- if(!event.target.closest('button')||!$('navMenu').matches(':popover-open'))return;
+ if(!event.target.closest('button,a')||!$('navMenu').matches(':popover-open'))return;
  $('navMenu').hidePopover();
  $('navTrigger').focus();
 },true);
@@ -1341,7 +1415,7 @@ function startNewSeal(){
  syncUnpinnedPositions(s);
  gesture=null;drag=null;pending=null;choices={};statusNote='';
  $('saveQuickStatus').hidden=true;$('newSealDialog').close();
- tab='face';setTab('face');render(true);
+ tab='face';panelOpen=false;render(true);
  designBaseline=JSON.stringify(s);updateDesignDirty();
  $('text').focus();
 }
@@ -1472,7 +1546,7 @@ $('language').onclick=()=>{lang=lang==='en'?'zh':'en';setLocale()};
 for(const dlgId of ['fontDialog','aboutDialog','matchDialog','sourceDialog','exportDialog','physicalOrderDialog','designDialog','newSealDialog','customDialog','nameDialog','accountDialog','sealsDialog','sealSave','sealDetail']){
  const dialog=$(dlgId);
  dialog.addEventListener('keydown',e=>{
-  if(!dialog.open||e.key!=='Tab'||e.ctrlKey||e.metaKey||e.altKey||e.defaultPrevented)return;
+  if(!dialog.open||e.key!=='Tab'||e.ctrlKey||e.metaKey||e.defaultPrevented)return;
   const items=[...dialog.querySelectorAll('button,input,select,a[href],summary,[tabindex]')].filter(el=>!el.disabled&&el.tabIndex>=0&&!el.closest('[hidden]')&&el.getClientRects().length);
   if(!items.length)return;
   const i=items.indexOf(document.activeElement),target=e.shiftKey?(i<=0?items.at(-1):null):(i<0||i===items.length-1?items[0]:null);

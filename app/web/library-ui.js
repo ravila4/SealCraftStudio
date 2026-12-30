@@ -1,18 +1,19 @@
 'use strict';
 Object.assign(en,{
- library:'Library',historicalForms:'Historical forms',chooseForms:'Forms',fontForms:'Font forms',addLocalFont:'Add local font',browseAll:'Browse library',compareForms:'Original / Vector',importPack:'Import form pack',wholeAsset:'Whole source asset',wholeHint:'The source image is one editable vector path, including any existing border.',newSeal:'New seal',findSource:'Find source forms',impressions:'Whole assets',libraryQuery:'Character or inscription (blank to browse)',search:'Search',previous:'Previous',next:'Next',
+ privacy:'Privacy',privacyNotice:'Privacy notice',historicalForms:'Historical forms',chooseForms:'Forms',fontForms:'Font forms',addLocalFont:'Add local font',browseAll:'Browse historical forms',compareForms:'Original / Vector. Each batch is ordered by visual similarity.',importPack:'Import form pack',wholeAsset:'Whole source asset',wholeHint:'The source image is one editable vector path, including any existing border.',newSeal:'New seal',findSource:'Find source forms',impressions:'Whole assets',libraryQuery:'Character or inscription (blank to browse)',search:'Search',previous:'Previous',next:'Next',
  phoneticName:'Translate to Chinese',nameHint:'Translate an English name or short phrase into Traditional Chinese (up to 100 characters).',spokenName:'English name or phrase',generateName:'Translate',translationPrivacy:'Translation works best for phrases and may struggle with names. An external translation service receives and stores your text and may display it publicly. Submit only text you are comfortable sharing. Free limit: 5,000 characters per day.',translatedText:'Chinese translation',translationReview:'Review and edit the result before applying. A translation may approximate pronunciation or meaning and may not produce a culturally appropriate Chinese name.',translationInvalidInput:'Enter a name or phrase of up to 100 characters without control characters.',invalidTranslation:'Enter 1–12 Chinese characters. Edit punctuation or other text before applying.',translationLoading:'Translating…',translationLimit:'The free translation limit has been reached. Try again later or enter Chinese characters directly.',translationUnavailable:'Translation is unavailable right now. Try again later or enter Chinese characters directly.',translationBlocked:'This preview’s server security policy blocks translation. Save your design and open it in a fresh SealCraft preview.',translationNoResult:'The translation service did not return a usable Chinese translation. Try a different phrase or enter Chinese characters directly.',useName:'Use in seal'
 });
 Object.assign(zh,{
- library:'資料庫',historicalForms:'歷史字形',chooseForms:'字形',fontForms:'字型字形',addLocalFont:'載入本機字型',browseAll:'瀏覽資料庫',compareForms:'原圖 / 向量',importPack:'載入字形包',wholeAsset:'完整來源圖像',wholeHint:'完整來源圖像保留為單一可編輯向量路徑，包含原有邊框。',newSeal:'新建印章',findSource:'尋找來源字形',impressions:'完整來源圖像',libraryQuery:'字或印文（留空瀏覽）',search:'搜尋',previous:'上一頁',next:'下一頁',
+ privacy:'隱私權',privacyNotice:'隱私權聲明',historicalForms:'歷史字形',chooseForms:'字形',fontForms:'字型字形',addLocalFont:'載入本機字型',browseAll:'瀏覽歷史字形',compareForms:'原圖 / 向量。每批結果依外形相似度排列。',importPack:'載入字形包',wholeAsset:'完整來源圖像',wholeHint:'完整來源圖像保留為單一可編輯向量路徑，包含原有邊框。',newSeal:'新建印章',findSource:'尋找來源字形',impressions:'完整來源圖像',libraryQuery:'字或印文（留空瀏覽）',search:'搜尋',previous:'上一頁',next:'下一頁',
  phoneticName:'翻譯為中文',nameHint:'將英文姓名或短語翻譯為繁體中文（最多 100 個字元）。',spokenName:'英文姓名或短語',generateName:'翻譯',translationPrivacy:'翻譯較適合短語，姓名音譯可能不準確。外部翻譯服務會接收並保留您的文字，且可能公開顯示。請僅提交您願意分享的文字。每日免費額度為 5,000 個字元。',translatedText:'中文譯文',translationReview:'套用前請確認並編輯譯文。翻譯可能依讀音或字義處理，未必能提供符合中文文化習慣的姓名。',translationInvalidInput:'請輸入最多 100 個字元的姓名或短語，且不得含有控制字元。',invalidTranslation:'請輸入 1 至 12 個中文字。套用前請編輯標點符號或其他文字。',translationLoading:'正在翻譯…',translationLimit:'已達免費翻譯額度。請稍後再試，或直接輸入中文字。',translationUnavailable:'翻譯服務暫時無法使用。請稍後再試，或直接輸入中文字。',translationBlocked:'此預覽的伺服器安全政策阻擋翻譯。請儲存設計檔，再於新啟動的 SealCraft 預覽開啟。',translationNoResult:'翻譯服務未傳回可用的中文譯文。請嘗試其他短語，或直接輸入中文字。',useName:'套用至印章'
 });
 const localText=(english,chinese)=>lang==='zh'?chinese:english;
 const catalogState=prefix=>({prefix,kind:'forms',reading:'',target:null,query:null,next:0,rows:[],keys:new Set(),serial:0,skipped:0,loading:false,error:false,press:null,selectedIndex:-1,selectionIntent:0,selectionError:false,cache:new Map()});
 const maker=catalogState('maker'),library=catalogState('library');
 const api=async(path,params={})=>{
+ if(location.protocol==='file:')throw Error('Historical forms unavailable');
  const response=await fetch('/api/'+path+'?'+new URLSearchParams(params));
- if(!response.ok)throw Error('Local library unavailable');
+ if(!response.ok)throw Error('Historical forms unavailable');
  return response.json();
 };
 const mediaURL=(key,kind)=>'/api/media?'+new URLSearchParams({key,kind});
@@ -162,7 +163,7 @@ function catalogStatus(ctx){
  const count=localText(ctx.rows.length+' loaded','已載入 '+ctx.rows.length+' 筆');
  let message;
  if(ctx.loading)message=ctx.rows.length?count+'. '+localText('Loading more…','載入更多中…'):localText('Loading forms…','載入字形…');
- else if(ctx.error)message=ctx.rows.length?count+'. '+localText('Could not load more. Retry below.','無法載入更多，請在下方重試。'):localText('Historical library unavailable. Retry after checking the local server.','歷史資料庫無法載入，請確認本機伺服器後重試。');
+ else if(ctx.error)message=ctx.rows.length?count+'. '+localText('Could not load more. Retry below.','無法載入更多，請在下方重試。'):localText('Could not load historical forms. Try again.','無法載入歷史字形，請重試。');
  else if(ctx.next===null&&!ctx.rows.length)message=ctx.kind==='impressions'?localText('No whole assets match this search. Try another inscription or clear the search to browse.','找不到符合的完整來源圖像。請試其他印文，或清空搜尋以瀏覽。'):localText('No usable forms match this search. Try another character or font.','找不到可用字形，請試其他字或字型。');
  else message=count+(ctx.next===null?localText('. End of results.','，已載入全部結果。'):localText('. Scroll for more.','，向下捲動載入更多。'));
  if(ctx.skipped)message+=' '+localText(ctx.skipped+' records lacked usable vectors.','有 '+ctx.skipped+' 筆資料無可用向量。');

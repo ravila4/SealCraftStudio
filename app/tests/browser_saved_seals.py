@@ -59,11 +59,94 @@ def studio(browser, origin, key, width=1280, channel=None):
     return context, page, errors, wait
 
 
+def homepage(browser, origin):
+    context, page, errors, _ = studio(browser, origin, {})
+    root = origin + "/"
+    suffix = "?reading=%E7%8E%8B&tag=a+b&tag=%2B&empty=#workspace"
+    for path in ("", "index.html", "index.html#workspace", "index.html" + suffix, suffix):
+        page.goto("about:blank")
+        expected = root + path.removeprefix("index.html")
+        assert page.goto(root + path).status == 200
+        assert page.url == expected
+        assert page.reload().status == 200
+        assert page.url == expected
+        page.wait_for_selector("#art svg")
+    assert page.locator('link[rel="canonical"]').get_attribute("href") == "https://sealcraft.studio/"
+    assert page.locator(".brand").get_attribute("href") == "/"
+    page.click(".brand")
+    page.wait_for_url(root)
+    assert page.reload().status == 200
+    assert page.url == root
+    assert page.goto(root + "privacy.html").status == 200
+    contact = page.locator('a[href^="mailto:"]')
+    assert contact.inner_text() == "info@syusik.com"
+    assert contact.get_attribute("href") == "mailto:info@syusik.com"
+    page.click('a[href="./"]')
+    page.wait_for_url(root)
+    assert page.goto(root + "other/index.html").status == 404
+    assert not errors, errors
+    context.close()
+
+
+def navigation(browser, origin):
+    context, page, errors, _ = studio(browser, origin, {}, 320)
+    page.wait_for_selector("#accountOpen")
+    assert page.inner_text("#libraryOpen") == "Historical forms"
+    privacy = page.locator('nav a[href="privacy.html"]')
+    for width, height in [(320, 568), (667, 320), (800, 600), (959, 720), (1280, 720)]:
+        page.set_viewport_size({"width": width, "height": height})
+        trigger = page.locator("#navTrigger")
+        trigger.wait_for(state="visible" if width < 960 else "hidden")
+        if width < 800 and not page.locator("#editor").is_visible():
+            page.click('[data-tab="face"]')
+        page.locator("#editor").evaluate("e => e.scrollTop = e.scrollHeight")
+        assert page.evaluate("""() => {
+            const header = document.querySelector('header');
+            const art = document.querySelector('#art').getBoundingClientRect();
+            return header.getBoundingClientRect().top === 0 &&
+                art.top >= header.getBoundingClientRect().bottom && art.bottom <= innerHeight &&
+                document.documentElement.scrollHeight <= innerHeight &&
+                document.documentElement.scrollWidth <= innerWidth &&
+                header.scrollWidth <= innerWidth &&
+                [...document.querySelectorAll('.studio,.workspace,.tools,.tabs button')]
+                    .every(e => e.scrollWidth <= e.clientWidth);
+        }"""), width
+        if trigger.is_visible():
+            trigger.press("Enter")
+            assert page.evaluate("""() => {
+                const menu = $('navMenu').getBoundingClientRect();
+                const trigger = $('navTrigger').getBoundingClientRect();
+                const link = getComputedStyle($('privacyLink'));
+                const button = getComputedStyle($('aboutOpen'));
+                return menu.left <= trigger.left && menu.right >= trigger.left &&
+                    menu.bottom <= innerHeight &&
+                    ['fontSize','fontWeight','paddingLeft','color'].every(k=>link[k]===button[k]);
+            }"""), width
+        page.locator("#aboutOpen").focus()
+        page.keyboard.press("Tab")
+        assert privacy.evaluate("""a => {
+            const r = a.getBoundingClientRect();
+            return document.activeElement === a && r.top >= 0 && r.bottom <= innerHeight &&
+                document.elementFromPoint(r.x + r.width/2, r.y + r.height/2) === a;
+        }""")
+        if trigger.is_visible():
+            page.keyboard.press("Escape")
+            assert trigger.evaluate("b => document.activeElement === b")
+    assert not errors, errors
+    context.close()
+
+
 def exercise(browser, origin, chinese, key, width):
     context, page, errors, wait = studio(browser, origin, key, width)
 
     def click(name):
+        if name in ("saveQuick", "exportOpen") and not page.locator("#" + name).is_visible():
+            page.click('[data-tab="finish"]')
         page.locator("#" + name).click()
+
+    def inscription():
+        if page.locator("#panelClose").is_visible():
+            click("panelClose")
 
     def nav(name):
         if width < 800:
@@ -73,15 +156,59 @@ def exercise(browser, origin, chinese, key, width):
     if chinese:
         nav("language")
     page.wait_for_selector("#accountOpen.account-avatar")
+    click("accountOpen")
+    assert page.inner_text('#accountDialog a[href="privacy.html"]') == (
+        "隱私權聲明" if chinese else "Privacy notice"
+    )
+    click("accountClose")
+    page.set_viewport_size({"width": width, "height": 320})
+    nav("aboutOpen")
+    assert page.inner_text('#aboutDialog a[href="/source-credits"]') == (
+        "歷史字形來源與授權" if chinese else "Historical forms source credits"
+    )
+    dialog = page.locator("#aboutDialog")
+    assert dialog.locator("section > h3").all_inner_texts() == (
+        ["關於", "授權"] if chinese else ["About", "Licenses"]
+    )
+    about, licenses = dialog.locator("section").all()
+    for phrase in (
+        ["SYUSIK", "女性擁有", "美國德拉瓦州", "中國的合作夥伴", "本地工匠", "SealCraft", "開放原始碼", "印章"]
+        if chinese else
+        ["SYUSIK", "woman-owned", "Delaware, USA", "partners in China", "local craftsmen",
+         "SealCraft", "open-source", "designing seals"]
+    ):
+        assert phrase in about.inner_text()
+    code = licenses.locator('a[href="https://github.com/ravila4/SealCraftStudio/blob/main/LICENSE"]')
+    assert code.inner_text() == (
+        "SealCraft Studio 原始碼 — MIT 授權條款" if chinese else "SealCraft Studio code — MIT License"
+    )
+    assert licenses.locator(".license-links a").count() == 8
+    assert dialog.evaluate("d => d.scrollWidth <= d.clientWidth")
+    assert page.locator("#aboutClose:focus").count()
+    links = licenses.locator("a").all()
+    page.keyboard.press("Shift+Tab")
+    assert links[-1].evaluate("a => document.activeElement === a")
+    for control in [page.locator("#aboutClose"), *links, page.locator("#aboutClose")]:
+        page.keyboard.press("Tab")
+        assert control.evaluate("""a => {
+            const r = a.getBoundingClientRect(), d = a.closest('dialog').getBoundingClientRect();
+            return document.activeElement === a && r.top >= d.top && r.bottom <= d.bottom;
+        }""")
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#aboutOpen:focus, #navTrigger:focus")
+    page.set_viewport_size({"width": width, "height": 850})
+    assert page.text_content("#mySeals") == ("我的印章" if chinese else "My Seals")
     nav("mySeals")
     page.wait_for_selector("#sealsEmpty")
     assert page.locator("#sealsHeading").inner_text() == (
-        "我的印章" if chinese else "My seals"
+        "我的印章" if chinese else "My Seals"
     )
     click("sealsClose")
     page.fill("#text", "安王")
     click("saveQuick")
+    assert page.inner_text("#saveQuick") == ("儲存至我的印章" if chinese else "Save to My Seals")
     assert page.input_value("#text") == "安王" and page.evaluate("designIsDirty()")
+    inscription()
     page.press("#text", "Enter")
     wait("s.inscriptionText==='安王'")
     click("saveQuick")
@@ -112,21 +239,29 @@ def exercise(browser, origin, chinese, key, width):
         "document.querySelector('#sealsDialog').scrollWidth<=document.querySelector('#sealsDialog').clientWidth"
     )
     page.click(".saved-card")
-    page.wait_for_selector("#sealDimensions")
+    page.wait_for_selector("#sealPicture img")
+    assert page.inner_text("#sealDimensions") == ""
+    separator = "、" if chinese else ", "
+    assert page.inner_text("#sealNames") == separator.join(["Longevity", "長壽", "安王"])
+    assert page.inner_text("#sealInfo").count(separator) == 2
     click("sealOpen")
     wait("s.inscriptionText==='安王'")
     assert page.evaluate("DesignFile.encode(s,G)") == raw
     click("saveQuick")
+    page.fill("#sealEdit [name=chineseName]", "安王")
     page.select_option("#sealEdit [name=status]", "finished")
     click("sealSubmit")
     page.wait_for_selector("#sealEdit", state="hidden")
     nav("mySeals")
     page.select_option("#sealFilter", "finished")
+    assert separator in page.inner_text(".saved-card small")
     page.click(".saved-card")
+    assert page.inner_text("#sealNames") == separator.join(["Longevity", "安王"])
     page.keyboard.press("Escape")
     assert page.locator(".saved-card").evaluate("e=>e===document.activeElement")
     click("sealsClose")
     # A stale tab sees a conflict and can save a separate copy.
+    inscription()
     page.fill("#text", "王王")
     page.press("#text", "Enter")
     click("matchApply")
@@ -164,6 +299,7 @@ def exercise(browser, origin, chinese, key, width):
     page.keyboard.press("Escape")
     click("undo")
     assert page.evaluate("savedSeals.current()?.title") == "Fox"
+    inscription()
     page.fill("#text", "未套用")
     page.once("dialog", lambda dialog: dialog.dismiss())
     click("accountOpen")
@@ -742,13 +878,15 @@ def regression(browser, origin, keys, case):
             assert run("!G.some(g=>g.sourceRecord) && !bundledSources.length")
             page.click("#libraryOpen")
             wait(
-                "$('libraryStatus').textContent.includes('Historical library unavailable')"
+                "$('libraryStatus').textContent.includes('Could not load historical forms')"
             )
             assert "invalid" in page.inner_text("#libraryStatus")
             page.click("#libraryClose")
             page.click("#language")
             page.click("#libraryOpen")
             wait("$('libraryStatus').textContent.includes('無效')")
+            assert "無法載入歷史字形" in page.inner_text("#libraryStatus")
+            assert "本機" not in page.inner_text("#libraryStatus")
             page.click("#libraryClose")
             page.click("#language")
 
@@ -851,7 +989,7 @@ def regression(browser, origin, keys, case):
             page.click(".saved-card")
         page.wait_for_selector("#sealPicture img")
         assert page.inner_text("#sealDetailTitle") == "New"
-        assert "50 × 45 mm" in page.inner_text("#sealDimensions")
+        assert page.inner_text("#sealDimensions") == "50 × 45 mm"
         assert page.get_attribute("#sealPicture img", "src") == page.get_attribute(
             ".saved-card img", "src"
         )
@@ -1051,6 +1189,8 @@ if __name__ == "__main__":
         try:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
+                homepage(browser, f"http://127.0.0.1:{server.server_port}")
+                navigation(browser, f"http://127.0.0.1:{server.server_port}")
                 for case in cases:
                     regression(
                         browser,

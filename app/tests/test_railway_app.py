@@ -65,6 +65,13 @@ def test_public_host_serves_studio(application):
     assert response["headers"]["X-Content-Type-Options"] == "nosniff"
 
 
+@pytest.mark.parametrize("query", ["", "reading=%E7%8E%8B&tag=a+b&tag=%2B&empty="])
+def test_index_redirects_to_same_origin_root(application, query):
+    response = request(application, "/index.html", QUERY_STRING=query)
+    assert response["status"] == 308
+    assert response["headers"]["Location"] == ("/?" + query if query else "/")
+
+
 def test_healthcheck_host_is_only_allowed_on_healthcheck(application):
     assert request(application, "/healthz", "healthcheck.railway.app")["status"] == 200
     assert request(application, "/", "healthcheck.railway.app")["status"] == 403
@@ -348,7 +355,7 @@ if sys.argv[1] == 'production':
     assert b'<h1>SealCraft Studio privacy notice</h1>' in body
     home = get('/')[2]
     assert b'SealCraft' in home
-    assert b'<a href="privacy.html">Privacy notice</a>' in home
+    assert b'href="privacy.html"' in home.split(b"<nav>")[1].split(b"</nav>")[0]
     for query, key in (('reading=王', 'form'), ('kind=impressions&reading=王', 'whole:1')):
         status, _, body = get('/api/catalog', QUERY_STRING=query)
         assert status == '200 OK', body

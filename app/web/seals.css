@@ -1,4 +1,4 @@
-#sealsDialog{width:min(1000px,calc(100vw - 20px));max-width:100%;background:var(--paper);padding:clamp(14px,3vw,32px)}
+#sealsDialog{width:min(1000px,var(--dialog-width));max-width:100%;background:var(--paper);padding:clamp(14px,3vw,32px)}
 #sealsDialog h2,#sealDetailTitle{font:600 1.6rem Georgia,"Songti TC",serif}
 .seal-tools,#sealGrid{display:grid;gap:16px;grid-template-columns:repeat(3,minmax(0,1fr))}
 .seal-tools{grid-template-columns:2.5fr repeat(3,1fr);gap:10px}

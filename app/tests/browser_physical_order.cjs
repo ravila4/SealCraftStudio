@@ -12,7 +12,7 @@ async function main() {
   const executablePath = process.env.SEALCRAFT_BROWSER_EXECUTABLE;
   const browser = await playwright[browserName].launch({executablePath});
   try {
-    const context = await browser.newContext({viewport:{width:1280,height:900},acceptDownloads:true});
+    const context = await browser.newContext({viewport:{width:1280,height:900},hasTouch:true,acceptDownloads:true});
     const remote = [], errors = [], requests = [], downloads = [];
     await context.route(/^https?:/, route => {
       remote.push(route.request().url());
@@ -27,6 +27,8 @@ async function main() {
     const dialog = el('physicalOrderDialog');
     const click = id => el(id).click();
     const choice = key => dialog.locator(`[data-physical-choice="${key}"]`);
+    // Option-Tab includes buttons in macOS WebKit's keyboard navigation.
+    const tabKey = browserName==='webkit' && process.platform==='darwin'?'Alt+Tab':'Tab';
     const tab = key => page.locator(`#tabs [data-tab="${key}"]`).click();
     const wait = async (predicate, message) => {
       for(let i=0;i<100;i++) {
@@ -47,6 +49,7 @@ async function main() {
 
     await page.goto(pathToFileURL(path.join(__dirname,'../web/index.html')).href);
     await wait(() => page.evaluate(() => typeof s!=='undefined' && s.positions.every(q=>q.glyph)), 'Starter outlines did not load');
+    assert.equal(await page.locator('.brand').evaluate(a=>a.href),page.url());
     assert.match(await trigger.innerText(),/Coming soon/);
     for(const key of ['face','advanced','layout','style','finish']) {
       await tab(key);
@@ -68,7 +71,7 @@ async function main() {
     assert(await dialog.isVisible());
     assert.match(await el('physicalOrderIntro').innerText(),/not available yet/);
     for(const [key,message] of [['artist',/artist consultations/],['stock',/in-stock stone/],['custom',/Custom-made stone/]]) {
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(tabKey);
       assert(await choice(key).evaluate(node=>node===document.activeElement));
       await page.keyboard.press('Enter');
       assert.equal(await choice(key).getAttribute('aria-pressed'),'true');
@@ -135,29 +138,87 @@ async function main() {
     await wait(async()=>!await el('designDialog').isVisible(),'Saved design did not reopen');
     assert.equal(await page.evaluate(()=>C.artworkSVG(s,G,false,globalThis.SealUnicodeNotice)),artwork);
 
-    // Measure the fixed action area at narrow widths after layout has settled.
-    const measureFooter = async (width,height,language,feedback) => {
+    const reachable = async locator => {
+      await locator.scrollIntoViewIfNeeded();
+      assert(await locator.evaluate(node=>{
+        const r=node.getBoundingClientRect();
+        return r.width>0 && r.height>0 && r.top>=0 && r.bottom<=innerHeight+1 &&
+          [r.top+3,r.bottom-3].every(y=>node.contains(document.elementFromPoint(r.x+r.width/2,y)));
+      }),String(locator));
+    };
+    const fits = async phone => {
+      assert(await page.evaluate(phone=>{
+        const art=$('art').getBoundingClientRect(), tabs=$('tabs').getBoundingClientRect();
+        return document.documentElement.scrollHeight<=innerHeight &&
+          document.documentElement.scrollWidth<=innerWidth &&
+          art.top>=document.querySelector('header').getBoundingClientRect().bottom &&
+          art.bottom<=innerHeight && art.height>=80 &&
+          $('art').contains(document.elementFromPoint(art.x+art.width/2,art.y+art.height/2)) &&
+          (!phone || (tabs.bottom<=innerHeight && tabs.top>=innerHeight-100)) &&
+          [...document.querySelectorAll('.studio,.workspace,#editor,.tabs button,.delivery')]
+            .every(e=>e.scrollWidth<=e.clientWidth+1);
+      },phone),JSON.stringify(page.viewportSize()));
+    };
+    for(const [width,height] of [[320,568],[390,844],[667,320],[844,390],[320,360],[320,320]]){
       await page.setViewportSize({width,height});
-      await wait(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Horizontal overflow');
-      await wait(()=>page.evaluate(()=>Math.abs(parseFloat(getComputedStyle(document.querySelector('.studio')).paddingBottom)-Math.ceil(document.querySelector('.delivery').getBoundingClientRect().height)-12)<1),'Mobile footer reservation did not match its rendered height');
-      await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
-      const geometry = await page.evaluate(() => {
-        const delivery=document.querySelector('.delivery'), footer=delivery.getBoundingClientRect();
-        const panel=document.querySelector('[data-panel]:not([hidden])').getBoundingClientRect();
-        const reset=$('finishReset'), finalControl=reset.getBoundingClientRect();
-        const points=[[finalControl.left+finalControl.width/2,finalControl.top+finalControl.height/2],
-          [finalControl.left+4,finalControl.top+4],[finalControl.right-4,finalControl.bottom-4]];
-        return {height:footer.height, padding:parseFloat(getComputedStyle(document.querySelector('.studio')).paddingBottom),
-          footerTop:footer.top, footerBottom:footer.bottom, panelBottom:panel.bottom, finalControlBottom:finalControl.bottom,
-          finalControlTop:finalControl.top,finalControlLeft:finalControl.left,finalControlRight:finalControl.right,
-          reachable:points.every(([x,y])=>reset.contains(document.elementFromPoint(x,y))),viewport:innerHeight,width:innerWidth};
-      });
-      assert(geometry.padding>=Math.ceil(geometry.height)+12,JSON.stringify(geometry));
-      assert(geometry.finalControlBottom<=geometry.footerTop+1 && geometry.panelBottom<=geometry.footerTop+1,JSON.stringify(geometry));
-      assert(geometry.footerBottom<=geometry.viewport+1,JSON.stringify(geometry));
-      assert(geometry.finalControlTop>=0 && geometry.finalControlBottom<=geometry.viewport && geometry.finalControlLeft>=0 && geometry.finalControlRight<=geometry.width,JSON.stringify(geometry));
-      assert(geometry.reachable,`Finish reset is obscured: ${JSON.stringify(geometry)}`);
-      console.log(`${language} ${width}×${height} ${feedback}: footer ${geometry.height.toFixed(1)}px, padding ${geometry.padding.toFixed(1)}px`);
+      await el('editor').waitFor({state:'hidden',timeout:1500});
+      await fits(true);
+      for(const key of ['face','advanced','layout','style','finish']){
+        const button=page.locator('[data-tab='+key+']');
+        await button.tap();
+        assert(await el(key+'Panel').isVisible());
+        assert.equal(await trigger.isVisible(),key==='finish');
+        await el('editor').evaluate(e=>e.scrollTop=e.scrollHeight);
+        await fits(true);
+        await reachable(button);
+      }
+      await page.keyboard.press('Escape');
+      assert(!await trigger.isVisible());
+      assert.equal(await page.evaluate(()=>document.activeElement.dataset.tab),'finish');
+      await page.keyboard.press('Enter');
+      await focused('editor');
+      await page.keyboard.press(tabKey);
+      await focused('saveQuick');
+      await reachable(el('panelClose'));
+      await click('panelClose');
+      assert(!await trigger.isVisible());
+      await tab('layout');
+      await tab('layout');
+      assert(!await el('layoutPanel').isVisible());
+    }
+    for(const [width,height] of [[800,600],[1024,480],[1440,900]]){
+      await page.setViewportSize({width,height});
+      await trigger.waitFor();
+      assert(await el('workspace').locator('#exportOpen').isVisible());
+      await fits(false);
+      await reachable(trigger);
+    }
+    await tab('style');
+    await el('exportOpen').focus();
+    await page.setViewportSize({width:375,height:667});
+    await el('panelClose').waitFor();
+    assert(await el('finishPanel').isVisible());
+    await focused('exportOpen');
+    await page.keyboard.press('Enter');
+    await focused('exportClose');
+    await page.keyboard.press('Escape');
+    await focused('exportOpen');
+    await page.keyboard.press('Escape');
+    assert(!await trigger.isVisible());
+    await el('art').tap();
+    assert(await el('advancedPanel').isVisible());
+    assert(await el('guide').isVisible());
+    await page.keyboard.press('Escape');
+    assert(!await el('guide').isVisible());
+    await page.setViewportSize({width:1280,height:900});
+    await trigger.waitFor();
+    const measureFinish = async (width,height) => {
+      await page.setViewportSize({width,height});
+      await page.waitForFunction(()=>$('finishPanel').contains($('delivery')));
+      if(!await el('finishPanel').isVisible())await tab('finish');
+      await reachable(trigger);
+      await reachable(el('finishReset'));
+      await fits(true);
     };
     for(const language of ['en','zh']) {
       await page.setViewportSize({width:1280,height:900});
@@ -168,22 +229,22 @@ async function main() {
       await el('text').fill('王安');
       await click('saveQuick');
       assert.match(await el('saveQuickStatus').innerText(),language==='en'?/Apply your typed inscription/:/請先套用/);
-      for(const [width,height] of [[390,844],[360,740],[320,568]]) await measureFooter(width,height,language,'draft feedback');
+      for(const [width,height] of [[390,844],[360,740],[320,568]]) await measureFinish(width,height);
       await page.setViewportSize({width:1280,height:900});
       await el('text').fill('大吉');
       await download('saveQuick');
       assert.match(await el('saveQuickStatus').innerText(),language==='en'?/download started/:/已開始下載/);
-      for(const [width,height] of [[390,844],[360,740],[320,568]]) await measureFooter(width,height,language,'save feedback');
+      for(const [width,height] of [[390,844],[360,740],[320,568]]) await measureFinish(width,height);
       await el('saveQuickStatus').evaluate(node=>node.style.fontSize='34px');
       assert(await el('saveQuickStatus').evaluate(node=>node.getBoundingClientRect().height>parseFloat(getComputedStyle(node).lineHeight)*1.5));
-      await measureFooter(320,568,language,'wrapped large-text save feedback');
+      await measureFinish(320,568);
       await el('saveQuickStatus').evaluate(node=>node.style.removeProperty('font-size'));
       await adjustWear();
       await click('undo');
       // Changing a tab is harmless; reset the feedback via an actual editor action.
       await click('variation');
       assert(!await el('saveQuickStatus').isVisible());
-      for(const [width,height] of [[390,844],[360,740],[320,568]]) await measureFooter(width,height,language,'no feedback');
+      for(const [width,height] of [[390,844],[360,740],[320,568]]) await measureFinish(width,height);
       await page.setViewportSize({width:320,height:360});
       const before = await snapshot();
       await trigger.click();
@@ -193,19 +254,96 @@ async function main() {
       assert(dialogHeight.scrollHeight>dialogHeight.clientHeight,`${language} dialog did not require vertical scrolling`);
       console.log(`${language} short dialog: scrollHeight ${dialogHeight.scrollHeight}px > clientHeight ${dialogHeight.clientHeight}px`);
       assert.match(await el('physicalOrderIntro').innerText(),language==='en'?/not available yet/:/尚未開放/);
-      for(let i=0;i<5;i++) await page.keyboard.press('Tab');
+      for(let i=0;i<5;i++) await page.keyboard.press(tabKey);
       await focused('physicalOrderClose');
       const visibleFocus = () => page.evaluate(() => {
         const focus=document.activeElement.getBoundingClientRect(), box=$('physicalOrderDialog').getBoundingClientRect();
         return focus.top>=box.top && focus.bottom<=box.bottom;
       });
       assert(await visibleFocus(),'Wrapped focus is outside the visible dialog');
-      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Shift+'+tabKey);
       await focused('physicalOrderDone');
       assert(await visibleFocus(),'Reverse wrapped focus is outside the visible dialog');
       await page.keyboard.press('Escape');
       await focused('physicalOrderOpen');
       assert.deepEqual(await snapshot(),before);
+    }
+    await page.setViewportSize({width:1280,height:900});
+    await page.reload();
+    page.setDefaultTimeout(3500);
+    for(const chinese of [false,true]){
+      if(chinese)await click('language');
+      await tab('face');
+      await page.locator('#shapeDetails summary').press('Enter');
+      await el('moveCharacters').press('Enter');
+      await el('guide').waitFor();
+      await page.setViewportSize({width:375,height:667});
+      await el('panelClose').waitFor();
+      assert(await page.evaluate(()=>$('localTransforms').open&&document.activeElement.matches('#guide path')));
+      await page.keyboard.press('Escape');
+      await el('editor').waitFor({state:'hidden'});
+      await tab('face');
+      assert(await page.evaluate(()=>$('shapeDetails').open));
+      await page.locator('#shapeDetails summary').press('Enter');
+      await page.keyboard.press('Escape');
+      for(const [width,height] of [[320,320],[320,568],[375,667],[568,320],[844,390],[800,501],[800,600],[959,720],[1024,480]]){
+        await page.setViewportSize({width,height});
+        const phone=width<800||height<=500&&width<960;
+        await el('editor').waitFor({state:phone?'hidden':'visible'});
+        await el('text').fill('王王');
+        await el('text').press('Enter');
+        await click('matchCancel');
+        await el('status').waitFor();
+        assert(await page.evaluate(phone=>{
+          const status=$('status').getBoundingClientRect(),art=$('art').getBoundingClientRect();
+          const editorFirst=$('editor').compareDocumentPosition($('tabs')) & Node.DOCUMENT_POSITION_FOLLOWING;
+          const field=$("text").getBoundingClientRect(), entry=document.querySelector(".entry").getBoundingClientRect();
+          return field.top>=entry.top && field.bottom<=entry.bottom && Boolean(editorFirst)===phone && status.height>0 &&
+            (status.bottom<=art.top || status.top>=art.bottom || status.right<=art.left || status.left>=art.right);
+        },phone),JSON.stringify({width,height,chinese}));
+        await tab('style');
+        const bold=page.locator('[data-preset="sealie-bold"]');
+        await bold.press('Enter');
+        assert(await bold.evaluate(b=>document.activeElement===b && b.getAttribute('aria-pressed')==='true'));
+        assert.equal(await el('global-weight').inputValue(),'0.36');
+        await el('global-weight').press('ArrowRight');
+        assert.equal(await el('global-weight').inputValue(),'0.37');
+        await focused('global-weight');
+        assert.equal(await page.locator('#stylePresets [aria-pressed=true]').count(),0);
+        assert(await page.evaluate(()=>{
+          const cards=[...$('stylePresets').children];
+          return cards.length===3 && cards.every(c=>c.offsetTop===cards[0].offsetTop && c.scrollWidth<=c.clientWidth)
+            && $('editor').scrollWidth<=$('editor').clientWidth;
+        }),JSON.stringify({width,height,chinese}));
+        await click('undo');
+        await click('undo');
+        await el('moveCharacters').press('Enter');
+        await el('guide').waitFor();
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        assert(await page.evaluate(()=>{
+          const panel=$('editor').getBoundingClientRect(),summary=$('localTransforms').querySelector('summary').getBoundingClientRect();
+          return summary.top>=panel.top && summary.bottom<=panel.bottom &&
+            document.activeElement.matches('#guide path[aria-pressed=true]');
+        }),JSON.stringify({width,height,chinese}));
+        await page.keyboard.press('ArrowRight');
+        assert(await page.evaluate(()=>document.activeElement.matches('#guide path')));
+        await reachable(el('pos-dy'));
+        await reachable(el('positionReset'));
+        if(phone){
+          assert.equal(await el('panelClose').innerText(),chinese?'關閉':'Close');
+          await page.keyboard.press('Escape');
+          assert(await el('editor').isHidden());
+          await page.locator('[data-tab=finish]').press('Enter');
+          await page.keyboard.press(tabKey);
+          await focused('saveQuick');
+          await el('finishReset').press(tabKey);
+          assert.equal(await page.evaluate(()=>document.activeElement.dataset.tab),'face');
+          await page.keyboard.press('Escape');
+        }else await click('moveCharacters');
+        await click('undo');
+      }
+      await page.setViewportSize({width:1280,height:900});
+      if(chinese)await click('language');
     }
     assert.deepEqual(remote,[]);
     assert.deepEqual(errors,[]);

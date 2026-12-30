@@ -7,7 +7,7 @@ import re
 import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 import library
 import cff_outline
@@ -51,6 +51,10 @@ class Studio:
 
     def get(self):
         url = urlsplit(self.path)
+        if url.path == "/index.html":
+            query = quote(url.query, safe="!$&'()*+,;=:@/?%")
+            location = "/?" + query if query else "/"
+            return self.reply(b"", "text/plain", 308, location=location)
         query = parse_qs(url.query)
         def arg(name, default=""):
             return query.get(name, [default])[0]
@@ -103,8 +107,10 @@ class Studio:
             self.json({"error": "Local resource unavailable or invalid"}, 404)
 
 class Handler(Studio, BaseHTTPRequestHandler):
-    def reply(self, data, content_type, status=200):
+    def reply(self, data, content_type, status=200, *, location=None):
         self.send_response(status)
+        if location is not None:
+            self.send_header("Location", location)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("X-Content-Type-Options", "nosniff")

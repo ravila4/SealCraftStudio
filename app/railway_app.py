@@ -38,16 +38,16 @@ class Request(Studio):
         self.rfile = environ["wsgi.input"]
         self.start_response = start_response
 
-    def reply(self, data, content_type, status=200):
-        self.start_response(
-            f"{status} {HTTPStatus(status).phrase}",
-            [
-                ("Content-Type", content_type),
-                ("Content-Length", str(len(data))),
-                ("X-Content-Type-Options", "nosniff"),
-                ("Content-Security-Policy", CONTENT_SECURITY_POLICY),
-            ],
-        )
+    def reply(self, data, content_type, status=200, *, location=None):
+        headers = [
+            ("Content-Type", content_type),
+            ("Content-Length", str(len(data))),
+            ("X-Content-Type-Options", "nosniff"),
+            ("Content-Security-Policy", CONTENT_SECURITY_POLICY),
+        ]
+        if location is not None:
+            headers.append(("Location", location))
+        self.start_response(f"{status} {HTTPStatus(status).phrase}", headers)
         self.body = data
 
 
