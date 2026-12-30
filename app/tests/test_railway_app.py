@@ -348,7 +348,7 @@ if sys.argv[1] == 'production':
     assert b'<h1>SealCraft Studio privacy notice</h1>' in body
     home = get('/')[2]
     assert b'SealCraft' in home
-    assert b'<a href="privacy.html">Privacy notice</a>' in home
+    assert b'href="privacy.html"' in home.split(b"<nav>")[1].split(b"</nav>")[0]
     for query, key in (('reading=王', 'form'), ('kind=impressions&reading=王', 'whole:1')):
         status, _, body = get('/api/catalog', QUERY_STRING=query)
         assert status == '200 OK', body

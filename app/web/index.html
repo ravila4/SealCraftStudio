@@ -35,9 +35,10 @@
  <a class="brand" href="./index.html" aria-label="SealCraft"><img class="brand-mark" src="logo.svg" alt="" width="32" height="32"><span>SealCraft</span></a>
  <nav>
   <button id="designOpen" type="button"><span data-t="designFile">Design file</span><span id="dirtyMark" class="dirty-dot" data-t="unsaved" aria-hidden="true" hidden>Unsaved changes</span></button>
-  <button id="mySeals" data-t="mySeals" hidden>My seals</button>
-  <button id="libraryOpen" type="button" data-t="library">Library</button>
+  <button id="mySeals" data-t="mySeals" hidden>My Seals</button>
+  <button id="libraryOpen" type="button" data-t="historicalForms">Historical forms</button>
   <button id="aboutOpen" type="button" data-t="about">About</button>
+  <a id="privacyLink" href="privacy.html" target="_blank" rel="noopener" data-t="privacy">Privacy</a>
   <button id="language" type="button">繁體中文</button>
   <button id="accountOpen" type="button" aria-haspopup="dialog" hidden>Sign in</button>
   <button id="navTrigger" type="button" popovertarget="navMenu" hidden><span aria-hidden="true">⋯</span><span class="sr-only" data-t="moreOptions">More options</span></button>
@@ -207,7 +208,7 @@
    </details>
 
    <section id="makerHistorical" class="historical-forms">
-    <div class="panel-head"><h3 data-t="chooseForms">Forms</h3><button id="sourceLibrary" class="quiet" type="button" data-t="browseAll">Browse library</button></div>
+    <div class="panel-head"><h3 data-t="chooseForms">Forms</h3><button id="sourceLibrary" class="quiet" type="button" data-t="browseAll">Browse historical forms</button></div>
     <div id="altBlock" class="alt-block" hidden>
      <h3 data-t="fontVariants">Variants for this character</h3>
      <div id="altForms" class="choice-grid alt-grid"></div>
@@ -236,13 +237,12 @@
    <button id="exportOpen" type="button" class="primary" data-t="export">Export SVG</button>
    <button id="physicalOrderOpen" type="button" class="physical-order-entry" aria-haspopup="dialog" aria-controls="physicalOrderDialog">
     <strong data-t="physicalOrder">Order a physical seal</strong>
-    <small data-t="physicalOrderComingSoon">Coming soon · Explore options with SYUSIK</small>
+    <small data-t="physicalOrderComingSoon">Coming soon from SYUSIK</small>
    </button>
    <p id="saveQuickStatus" role="status" hidden></p>
   </div>
  </section>
 </main>
-<footer class="studio-footer"><a href="privacy.html">Privacy notice</a></footer>
 
 <dialog id="fontDialog" aria-labelledby="fontTitle">
  <div class="dialog-head">
@@ -389,7 +389,7 @@
  <p class="hint"><a href="privacy.html" target="_blank" rel="noopener">Privacy notice</a></p>
 </dialog>
 <dialog id="sealsDialog" aria-labelledby="sealsHeading">
- <div class="dialog-head"><h2 id="sealsHeading" data-t="mySeals">My seals</h2><button id="sealsClose" class="quiet" data-t="done">Done</button></div>
+ <div class="dialog-head"><h2 id="sealsHeading" data-t="mySeals">My Seals</h2><button id="sealsClose" class="quiet" data-t="done">Done</button></div>
  <p id="sealsMessage" role="status"></p>
  <section id="sealsEmpty" hidden><h3 data-t="firstSeal"></h3><p data-t="firstHint"></p><button id="sealsCreate" class="primary" data-t="newSeal"></button></section>
  <section id="sealsCollection" hidden>
@@ -439,7 +439,7 @@
  <p id="designStatus" class="hint" role="status"></p>
 </dialog>
 <dialog id="libraryDialog">
- <div class="dialog-head"><h2 data-t="library">Library</h2><button id="libraryClose" class="quiet" type="button" data-t="done">Done</button></div>
+ <div class="dialog-head"><h2 data-t="historicalForms">Historical forms</h2><button id="libraryClose" class="quiet" type="button" data-t="done">Done</button></div>
  <div class="segmented"><button id="libraryForms" type="button" data-t="sourceForms">Source forms</button><button id="libraryImpressions" type="button" data-t="impressions">Seal impressions</button></div>
  <form id="librarySearch"><label class="field"><span data-t="libraryQuery">Character or inscription</span><input id="libraryReading" maxlength="12"></label><button class="primary" data-t="search">Search</button></form>
  <p id="libraryTarget" class="hint"></p><p id="libraryStatus" role="status" class="hint"></p>

@@ -207,7 +207,7 @@ Object.assign(zh,{
  customDimensions:'輪廓不適合目前比例。請清除或調整印面尺寸後再試。'
 });
 Object.assign(en,{
- physicalOrder:'Order a physical seal',physicalOrderComingSoon:'Coming soon · Explore options with SYUSIK',
+ physicalOrder:'Order a physical seal',physicalOrderComingSoon:'Coming soon from SYUSIK',
  physicalOrderIntro:'Ordering is not available yet. Explore three proposed ways to turn your design into a physical seal with SYUSIK.',
  physicalArtist:'Talk directly with a SYUSIK artist',physicalArtistHint:'Discuss your design, stone and carving preferences.',
  physicalStock:'Match to a SYUSIK in-stock stone',physicalStockHint:'Explore stones suited to the style and shape of your seal.',
@@ -218,7 +218,7 @@ Object.assign(en,{
  physicalCustomUnavailable:'Custom-made stone requests are not available yet.'
 });
 Object.assign(zh,{
- physicalOrder:'訂製實體印章',physicalOrderComingSoon:'即將推出 · 探索 SYUSIK 的選項',
+ physicalOrder:'訂製實體印章',physicalOrderComingSoon:'SYUSIK 即將推出',
  physicalOrderIntro:'訂製服務尚未開放。目前可先了解與 SYUSIK 合作製作實體印章的三種構想。',
  physicalArtist:'直接與 SYUSIK 藝術家洽談',physicalArtistHint:'討論印章設計、印材及篆刻偏好。',
  physicalStock:'配對 SYUSIK 現貨印石',physicalStockHint:'探索適合印章風格及形狀的現貨印石。',
@@ -580,8 +580,7 @@ function setTab(k,scroll=false){
 }
 function scrollToTools(){
  if(typeof matchMedia==='function'&&matchMedia('(max-width:799px)').matches&&typeof window!=='undefined'){
-  const y=$('tools').getBoundingClientRect().top+window.scrollY-8;
-  window.scrollTo({top:Math.max(0,y),behavior:'auto'});
+  $('tools').scrollIntoView({block:'start'});
  }
 }
 
@@ -1279,18 +1278,18 @@ function downloadFile(content,type,name){
 function designError(err){
  return tr({UNSUPPORTED_NODE_EDITS:'designNodeEdits',UNBUNDLED_HISTORICAL_SOURCE:'designUnbundled',SOURCE_TRACE_CHANGED:'designTraceChanged',LEGACY_TRACE_EDITS_UNSUPPORTED:'designTraceEdits',LEGACY_TRACE_LAYOUT_UNSUPPORTED:'designTraceLayout'}[err?.message]||'designInvalid');
 }
-const narrowHeader=matchMedia('(max-width:799px)');
+const narrowHeader=matchMedia('(max-width:959px)');
 function arrangeHeader(){
  const menu=$('navMenu'),trigger=$('navTrigger');
  const focused=document.activeElement;
  if(menu.matches(':popover-open'))menu.hidePopover();
  trigger.hidden=!narrowHeader.matches;
  if(narrowHeader.matches){
-  menu.append($('designOpen'),$('mySeals'),$('language'),$('aboutOpen'));
+  menu.append($('designOpen'),$('mySeals'),$('language'),$('aboutOpen'),$('privacyLink'));
   if(menu.contains(focused))trigger.focus();
  }else{
   $('libraryOpen').before($('designOpen'),$('mySeals'));
-  $('accountOpen').before($('aboutOpen'),$('language'));
+  $('accountOpen').before($('aboutOpen'),$('privacyLink'),$('language'));
   if(focused===trigger)$('designOpen').focus();
   else if(focused.closest('nav'))focused.focus();
  }
@@ -1298,7 +1297,7 @@ function arrangeHeader(){
 narrowHeader.addEventListener('change',arrangeHeader);
 arrangeHeader();
 $('navMenu').addEventListener('click',event=>{
- if(!event.target.closest('button')||!$('navMenu').matches(':popover-open'))return;
+ if(!event.target.closest('button,a')||!$('navMenu').matches(':popover-open'))return;
  $('navMenu').hidePopover();
  $('navTrigger').focus();
 },true);

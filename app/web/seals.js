@@ -1,15 +1,15 @@
 'use strict';
 const savedSeals = (() => {
  Object.assign(en,{
-  signOutDraft:'Signing out will clear the open seal and Undo history. Discard unsaved changes?', mySeals:'My seals', firstSeal:'Make your first seal', firstHint:'Save a design in Studio to return to it here.',
+  signOutDraft:'Signing out will clear the open seal and Undo history. Discard unsaved changes?', mySeals:'My Seals', firstSeal:'Make your first seal', firstHint:'Save a design in Studio to return to it here.',
   sealSearch:'Title, names, inscription or description', sealShape:'Shape', allShapes:'All shapes',
   sealState:'Status', allSeals:'All seals', inProgress:'In progress', sealFinished:'Finished',
   sealSort:'Sort by', lastEdit:'Last edited', sealTitle:'Title', noSeals:'No matching seals',
-  clearSeals:'Clear filters', openStudio:'Open in Studio', saveMine:'Save to My seals',
+  clearSeals:'Clear filters', openStudio:'Open in Studio', saveMine:'Save to My Seals',
   englishName:'English name', chineseName:'Chinese name', description:'Description', saveCopy:'Save as new',
   sealConflict:'Another edit was saved first. Save as new or reopen the latest version.',
   sealFailure:'Couldn’t complete this request. Check your session and try again.',
-  sealSaved:'Saved to My seals.', wholeShape:'Whole asset', sealLoading:'Loading…',
+  sealSaved:'Saved to My Seals.', wholeShape:'Whole asset', sealLoading:'Loading…',
   replaceSeal:'Open this seal? Your current work can be recovered with Undo.',
   previewMissing:'Preview unavailable', sealPending:'Saving…'
  });
@@ -25,6 +25,7 @@ const savedSeals = (() => {
   wholeShape:'完整來源圖像',sealLoading:'載入中…',replaceSeal:'開啟此印章嗎？可使用復原回到目前的設計。',
   previewMissing:'無法預覽',sealPending:'儲存中…'
  });
+ $('mySeals').textContent=tr('mySeals');
  const collection=$('sealsDialog'), detail=$('sealDetail'), editor=$('sealSave'), form=$('sealEdit');
  for(const dialog of [collection,detail,editor]){
   for(const el of dialog.querySelectorAll('[data-t]'))el.textContent=tr(el.dataset.t);
@@ -88,7 +89,7 @@ const savedSeals = (() => {
  }
  const shapeName=value=>tr(value==='whole'?'wholeShape':value);
  const statusName=row=>tr(row.status==='finished'?'sealFinished':'inProgress');
- const join=values=>values.filter(Boolean).join(' · ');
+ const join=values=>values.filter(Boolean).join(', ');
  const date=row=>new Date(row.updated).toLocaleDateString(lang==='zh'?'zh-Hant':'en');
  function releaseCards(){
   generation++;
@@ -222,8 +223,7 @@ const savedSeals = (() => {
     if(trial.positions.some(pos=>pos.pendingFont))throw Error();
     const art=C.layered(trial,registry,'card');
     const size=trial.dimensions;
-    const ink=trial.whole?'':tr({red:'relief',white:'intaglio',mixed:'mixed'}[C.polarity(trial)]);
-    const dimensions=join([size && size.width+' × '+size.height+' mm',ink]);
+    const dimensions=size?size.width+' × '+size.height+' mm':'';
     const url=URL.createObjectURL(new Blob([art.svg],{type:'image/svg+xml'}));
     if(metadata.revision>summary.revision){
      Object.assign(summary,metadata);

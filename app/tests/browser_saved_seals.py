@@ -59,6 +59,48 @@ def studio(browser, origin, key, width=1280, channel=None):
     return context, page, errors, wait
 
 
+def navigation(browser, origin):
+    context, page, errors, _ = studio(browser, origin, {}, 320)
+    page.wait_for_selector("#accountOpen")
+    assert page.inner_text("#libraryOpen") == "Historical forms"
+    privacy = page.locator('nav a[href="privacy.html"]')
+    for width, height in [(320, 568), (667, 320), (800, 600), (1280, 720)]:
+        page.set_viewport_size({"width": width, "height": height})
+        trigger = page.locator("#navTrigger")
+        trigger.wait_for(state="visible" if width < 960 else "hidden")
+        page.evaluate("""() => {
+            const studio = document.querySelector('.studio');
+            studio.scrollTop = studio.scrollHeight;
+            const tools = document.querySelector('#tools');
+            tools.scrollTop = tools.scrollHeight;
+        }""")
+        assert page.evaluate("""() => {
+            const header = document.querySelector('header');
+            const art = document.querySelector('#art').getBoundingClientRect();
+            return header.getBoundingClientRect().top === 0 &&
+                (innerWidth < 800 || art.bottom <= innerHeight) &&
+                document.documentElement.scrollHeight <= innerHeight &&
+                document.documentElement.scrollWidth <= innerWidth &&
+                header.scrollWidth <= innerWidth &&
+                [...document.querySelectorAll('.studio,.workspace,.tools,.tabs button')]
+                    .every(e => e.scrollWidth <= e.clientWidth);
+        }"""), width
+        if trigger.is_visible():
+            trigger.press("Enter")
+        page.locator("#aboutOpen").focus()
+        page.keyboard.press("Tab")
+        assert privacy.evaluate("""a => {
+            const r = a.getBoundingClientRect();
+            return document.activeElement === a && r.top >= 0 && r.bottom <= innerHeight &&
+                document.elementFromPoint(r.x + r.width/2, r.y + r.height/2) === a;
+        }""")
+        if trigger.is_visible():
+            page.keyboard.press("Escape")
+            assert trigger.evaluate("b => document.activeElement === b")
+    assert not errors, errors
+    context.close()
+
+
 def exercise(browser, origin, chinese, key, width):
     context, page, errors, wait = studio(browser, origin, key, width)
 
@@ -73,10 +115,11 @@ def exercise(browser, origin, chinese, key, width):
     if chinese:
         nav("language")
     page.wait_for_selector("#accountOpen.account-avatar")
+    assert page.text_content("#mySeals") == ("我的印章" if chinese else "My Seals")
     nav("mySeals")
     page.wait_for_selector("#sealsEmpty")
     assert page.locator("#sealsHeading").inner_text() == (
-        "我的印章" if chinese else "My seals"
+        "我的印章" if chinese else "My Seals"
     )
     click("sealsClose")
     page.fill("#text", "安王")
@@ -112,7 +155,8 @@ def exercise(browser, origin, chinese, key, width):
         "document.querySelector('#sealsDialog').scrollWidth<=document.querySelector('#sealsDialog').clientWidth"
     )
     page.click(".saved-card")
-    page.wait_for_selector("#sealDimensions")
+    page.wait_for_selector("#sealPicture img")
+    assert page.inner_text("#sealDimensions") == ""
     click("sealOpen")
     wait("s.inscriptionText==='安王'")
     assert page.evaluate("DesignFile.encode(s,G)") == raw
@@ -851,7 +895,7 @@ def regression(browser, origin, keys, case):
             page.click(".saved-card")
         page.wait_for_selector("#sealPicture img")
         assert page.inner_text("#sealDetailTitle") == "New"
-        assert "50 × 45 mm" in page.inner_text("#sealDimensions")
+        assert page.inner_text("#sealDimensions") == "50 × 45 mm"
         assert page.get_attribute("#sealPicture img", "src") == page.get_attribute(
             ".saved-card img", "src"
         )
@@ -1051,6 +1095,7 @@ if __name__ == "__main__":
         try:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
+                navigation(browser, f"http://127.0.0.1:{server.server_port}")
                 for case in cases:
                     regression(
                         browser,

@@ -140,7 +140,7 @@ async function main() {
       await page.setViewportSize({width,height});
       await wait(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Horizontal overflow');
       await wait(()=>page.evaluate(()=>Math.abs(parseFloat(getComputedStyle(document.querySelector('.studio')).paddingBottom)-Math.ceil(document.querySelector('.delivery').getBoundingClientRect().height)-12)<1),'Mobile footer reservation did not match its rendered height');
-      await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+      await page.evaluate(()=>document.querySelector('.studio').scrollTo(0,document.querySelector('.studio').scrollHeight));
       const geometry = await page.evaluate(() => {
         const delivery=document.querySelector('.delivery'), footer=delivery.getBoundingClientRect();
         const panel=document.querySelector('[data-panel]:not([hidden])').getBoundingClientRect();
