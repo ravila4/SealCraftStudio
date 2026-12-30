@@ -1207,6 +1207,16 @@ $('source').onclick=()=>{
 };
 $('sourceClose').onclick=()=>$('sourceDialog').close();
 
+en.sourceCredits='Library source credits';
+zh.sourceCredits='印譜資料來源與授權';
+if(location.protocol!=='file:'){
+ const item=document.createElement('li'),link=document.createElement('a');
+ link.href='/source-credits';
+ link.dataset.t='sourceCredits';
+ link.textContent=tr('sourceCredits');
+ item.append(link);
+ $('aboutDialog').querySelector('.license-links').prepend(item);
+}
 $('aboutOpen').onclick=()=>{
  $('aboutDialog').showModal();$('aboutClose').focus();
 };

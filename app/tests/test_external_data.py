@@ -7,7 +7,85 @@ import sys
 import tempfile
 import unittest
 
+import pytest
+
 APP = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture
+def credits_request(tmp_path, monkeypatch):
+    from wsgiref.util import setup_testing_defaults
+
+    monkeypatch.syspath_prepend(str(APP))
+    import library
+    from railway_app import Request
+
+    monkeypatch.setattr(library, "DATA_ROOT", tmp_path)
+
+    def get(path):
+        environ = {"PATH_INFO": path}
+        setup_testing_defaults(environ)
+        result = []
+        request = Request(environ, lambda status, headers: result.append((status, dict(headers))))
+        request.get()
+        (status, headers), = result
+        return int(status.split()[0]), headers["Content-Type"], request.body
+
+    return get
+
+
+def test_source_credits_renders_qualified_notices_as_text(credits_request, tmp_path):
+    attribution = tmp_path / "catalog/attribution"
+    attribution.mkdir(parents=True)
+    (attribution / "cc-by-sa.csv").write_bytes(b"source,holder\n")
+    (tmp_path / "rights-review.json").write_text(
+        '{"example": {"rights": "Reported, reuse unverified", '
+        '"notice": "Holder & provider <script>", "approval": "Internal approval"}}',
+        encoding="utf-8",
+    )
+    status, content_type, body = credits_request("/source-credits")
+    assert (status, content_type) == (200, "text/html; charset=utf-8")
+    assert b"Reported, reuse unverified" in body
+    assert b"Holder &amp; provider &lt;script&gt;" in body
+    assert b"Internal approval" not in body
+    assert b'href="/codh-provider-ja.txt"' in body
+    assert b'href="/source-attribution/cc-by-sa.csv"' in body
+
+
+def test_source_credits_without_review_reports_unavailable(credits_request):
+    assert credits_request("/source-credits")[0] == 503
+
+
+def test_codh_publisher_list_preserves_publisher_bytes(credits_request):
+    from hashlib import sha256
+
+    status, content_type, body = credits_request("/codh-provider-ja.txt")
+    assert (status, content_type) == (200, "text/plain; charset=utf-8")
+    assert sha256(body).hexdigest() == (
+        "f6b256f28ac62628e2dbe8d04981cf0ade99ee076b6a40a847da564271673a42"
+    )
+
+
+def test_attribution_download_preserves_bytes(credits_request, tmp_path):
+    attribution = tmp_path / "catalog/attribution"
+    attribution.mkdir(parents=True)
+    data = b"source,holder\r\nexample,Example Library\r\n"
+    (attribution / "cc-by-sa.csv").write_bytes(data)
+    assert credits_request("/source-attribution/cc-by-sa.csv") == (
+        200, "text/csv; charset=utf-8", data,
+    )
+    assert credits_request("/source-attribution/private.txt")[0] == 404
+
+
+def test_attribution_download_rejects_files_outside_data_root(
+    credits_request, tmp_path,
+):
+    attribution = tmp_path / "catalog/attribution"
+    attribution.mkdir(parents=True)
+    outside = tmp_path.parent / "outside.csv"
+    outside.write_bytes(b"outside")
+    (attribution / "cc-by-sa.csv").symlink_to(outside)
+    assert credits_request("/source-attribution/cc-by-sa.csv")[0] == 404
 
 
 class ExternalDataTests(unittest.TestCase):

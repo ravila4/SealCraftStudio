@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import library
 import cff_outline
+import source_credits
 
 WEB = Path(__file__).resolve().parent / "web"
 
@@ -27,24 +28,14 @@ def browser_payload(name):
         return b""
 
 
-class Handler(BaseHTTPRequestHandler):
-    def reply(self, data, content_type, status=200):
-        self.send_response(status)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Content-Length", str(len(data)))
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; connect-src 'self' https://api.mymemory.translated.net; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
-        self.end_headers()
-        self.wfile.write(data)
+CONTENT_SECURITY_POLICY = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; connect-src 'self' https://api.mymemory.translated.net; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
 
+
+class Studio:
     def json(self, data, status=200):
         self.reply(json.dumps(data, ensure_ascii=False).encode(), "application/json", status)
 
-    def do_POST(self):
-        host = self.headers.get("Host")
-        if host not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}") or self.headers.get("Origin") != "http://" + host:
-            self.json({"error": "local_origin_required"}, 403)
-            return
+    def post(self):
         url = urlsplit(self.path)
         if url.path == "/api/cff-outline" and self.headers.get_content_type() == "application/octet-stream":
             try:
@@ -58,10 +49,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.json({"error": "invalid_request"}, 400)
 
-    def do_GET(self):
-        if self.headers.get("Host") not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"):
-            self.json({"error": "Local host required"}, 403)
-            return
+    def get(self):
         url = urlsplit(self.path)
         query = parse_qs(url.query)
         def arg(name, default=""):
@@ -90,6 +78,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.json(library.select(arg("key"), arg("reading")))
             elif url.path == "/api/media" and arg("kind") in ("crop", "vector", "baseline"):
                 self.reply(*library.media(arg("key"), arg("kind")))
+            elif url.path == "/source-credits":
+                self.reply(source_credits.page(library.DATA_ROOT), "text/html; charset=utf-8")
+            elif url.path in source_credits.DOWNLOADS:
+                self.reply(*source_credits.download(library.DATA_ROOT, url.path))
+            elif url.path == "/codh-provider-ja.txt":
+                self.reply((WEB / "codh-provider-ja.txt").read_bytes(), "text/plain; charset=utf-8")
             else:
                 name = url.path.removeprefix("/") or "index.html"
                 if name != "logo.svg" and not re.fullmatch(r"[A-Za-z0-9_-]+\.(?:html|js|css|txt|json)|sealie-shards/[01][0-9a-f]{2}\.js", name):
@@ -107,6 +101,30 @@ class Handler(BaseHTTPRequestHandler):
             self.json({"error": "Historical Library unavailable", "reason": "data_unavailable"}, 503)
         except (ValueError, OSError):
             self.json({"error": "Local resource unavailable or invalid"}, 404)
+
+class Handler(Studio, BaseHTTPRequestHandler):
+    def reply(self, data, content_type, status=200):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_POST(self):
+        host = self.headers.get("Host")
+        if host not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}") or self.headers.get("Origin") != "http://" + host:
+            self.json({"error": "local_origin_required"}, 403)
+            return
+        self.post()
+
+    def do_GET(self):
+        if self.headers.get("Host") not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"):
+            self.json({"error": "Local host required"}, 403)
+            return
+        self.get()
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()

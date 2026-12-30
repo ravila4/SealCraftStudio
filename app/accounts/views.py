@@ -7,6 +7,7 @@ from allauth.account.internal.flows.code_verification import (
     AbstractCodeVerificationProcess,
 )
 from allauth.account.models import EmailAddress
+from allauth.core import ratelimit
 from django.conf import settings
 from django.contrib.auth import get_user_model, logout
 from django.contrib.sessions.backends.base import UpdateError
@@ -66,6 +67,14 @@ def email_enabled():
 
 @require_GET
 def session(request):
+    if settings.HOSTED_LOGIN and (
+        not request.browser.session_key or not request.session.session_key
+    ):
+        limited = ratelimit.consume_or_429(
+            request, action="session_bootstrap", key="hosted", limit_get=True
+        )
+        if limited is not None:
+            return limited
     response = JsonResponse(
         {
             "email": request.user.email if request.user.is_authenticated else None,
@@ -140,6 +149,8 @@ def send_code(request):
             status=429 if form.has_error("email", "too_many_login_attempts") else 400,
         )
     email = form.cleaned_data["email"].lower()
+    if settings.HOSTED_TEST and email != settings.TEST_EMAIL:
+        return JsonResponse({}, status=403)
     # Commit revocation before SMTP, which can block or fail. A later resend,
     # Google attempt or logout must take precedence over late delivery.
     attempt = reserve_delivery(request)

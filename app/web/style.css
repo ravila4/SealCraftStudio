@@ -45,6 +45,10 @@ hr{border:0;border-top:1px solid var(--line);margin:18px 0}
 .pill-btn{border-color:#d8b7af;background:#fbf4f1;color:#7f251e;font-size:13px;font-weight:600}
 
 .studio{max-width:1280px;margin:0 auto;padding:clamp(14px,3vw,36px) clamp(12px,3vw,36px);display:grid;grid-template-columns:minmax(0,1.22fr) minmax(320px,1fr);gap:clamp(14px,3vw,32px);align-items:start}
+.studio-footer{max-width:1280px;margin:0 auto;padding:0 clamp(12px,3vw,36px) 24px}
+.privacy-notice{max-width:72ch;margin:0 auto;padding:clamp(20px,5vw,48px)}
+.privacy-notice h1,.privacy-notice h2{margin:1.4em 0 .5em}
+.privacy-notice p+p{margin-top:.75em}
 .workspace{position:sticky;top:16px;min-width:0;background:var(--paper);padding:clamp(14px,2.5vw,26px);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow)}
 .inscription-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px}
 .inscription-form{display:flex;gap:8px}
