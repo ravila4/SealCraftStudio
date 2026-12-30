@@ -157,6 +157,7 @@ ACCOUNT_LOGIN_BY_CODE_TIMEOUT = 300
 ACCOUNT_LOGIN_BY_CODE_MAX_ATTEMPTS = 3
 ACCOUNT_LOGIN_BY_CODE_FORMAT = {"length": 6, "numeric": True, "dashed": False}
 ACCOUNT_RATE_LIMITS = {
+    "session_bootstrap": "90/m/key,12/m/ip",
     "request_login_code": "20/m/ip,3/m/key",
     "google_login": "20/m/ip",
 }

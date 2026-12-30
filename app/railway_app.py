@@ -47,19 +47,21 @@ def create_application():
     volume = Path(os.environ["RAILWAY_VOLUME_MOUNT_PATH"]).resolve()
     hosted_test = os.environ.get("SEALCRAFT_LOGIN_MODE") == "hosted-test"
     data_root = os.environ.get("SEALCRAFT_DATA_ROOT")
-    if data_root or not hosted_test:
-        root = Path(os.environ["SEALCRAFT_DATA_ROOT"]).resolve()
-        if (
-            not volume.is_dir()
-            or not root.is_relative_to(volume)
-            or root != library.DATA_ROOT
-        ):
-            raise ValueError("Library must be configured on the Railway volume")
-        verify(root)
+    if not data_root:
+        raise ValueError("SEALCRAFT_DATA_ROOT must point to a verified Library release")
+    root = Path(data_root).resolve()
+    if (
+        not volume.is_dir()
+        or not root.is_relative_to(volume)
+        or root != library.DATA_ROOT
+    ):
+        raise ValueError("Library must be configured on the Railway volume")
+    verify(root)
 
     if hosted_test:
         from django.core.management import call_command
         from django.core.wsgi import get_wsgi_application
+        from django.db import connections
 
         database = Path(os.environ["SEALCRAFT_ACCOUNT_DB"])
         if (
@@ -68,15 +70,17 @@ def create_application():
             or database.is_symlink()
             or not database.resolve().is_relative_to(volume)
             or not database.parent.is_dir()
-            or (data_root and database.resolve().is_relative_to(library.DATA_ROOT))
+            or database.resolve().is_relative_to(root)
         ):
             raise ValueError("Hosted accounts require a database on the Railway volume")
-        if not data_root and library.DATA_ROOT.exists():
-            raise ValueError("Configure a verified Library release explicitly")
         os.environ["DJANGO_SETTINGS_MODULE"] = "accounts.settings"
         os.umask(0o077)
         accounts = get_wsgi_application()
-        call_command("migrate", interactive=False, verbosity=0)
+        try:
+            call_command("migrate", interactive=False, verbosity=0)
+        finally:
+            # Gunicorn preloads the app before it forks workers.
+            connections.close_all()
 
     def application(environ, start_response):
         request = Request(environ, start_response)
@@ -91,8 +95,8 @@ def create_application():
         elif requested_host != host:
             request.json({"error": "Host required"}, 403)
         elif hosted_test and environ["PATH_INFO"].startswith(("/auth/", "/seals/")):
-            # Only expose this service through Railway's HTTP edge, which replaces
-            # these headers. Private peers and TCP proxies bypass that boundary.
+            # Use one isolated service and Railway's HTTPS edge to replace these
+            # headers. Private peers and TCP proxies bypass that boundary.
             try:
                 client_ip = str(ip_address(environ.get("HTTP_X_REAL_IP", "")))
             except ValueError:

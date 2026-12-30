@@ -106,7 +106,18 @@ def test_startup_rejects_unverified_release(tmp_path, monkeypatch):
         railway_app.create_application()
 
 
-def test_hosted_login_uses_persistent_database_and_https(tmp_path):
+def test_hosted_startup_requires_explicit_library(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEALCRAFT_LOGIN_MODE", "hosted-test")
+    monkeypatch.setenv("SEALCRAFT_HOST", "studio.example.org")
+    monkeypatch.setenv("RAILWAY_VOLUME_MOUNT_PATH", str(tmp_path))
+    monkeypatch.delenv("SEALCRAFT_DATA_ROOT", raising=False)
+    monkeypatch.delenv("SEALCRAFT_ACCOUNT_DB", raising=False)
+    with pytest.raises(ValueError, match="SEALCRAFT_DATA_ROOT"):
+        railway_app.create_application()
+
+
+@pytest.mark.parametrize("check", ["throttle", "connections"])
+def test_hosted_login_uses_persistent_database_and_https(tmp_path, check):
     import os
     import subprocess
     import sys
@@ -131,7 +142,9 @@ def test_hosted_login_uses_persistent_database_and_https(tmp_path):
         "SEALCRAFT_SENDER": "signin@example.org",
         "SEALCRAFT_TEST_EMAIL": "tester@example.org",
     }
-    env.pop("SEALCRAFT_DATA_ROOT", None)
+    release = tmp_path / "payload"
+    release.mkdir()
+    env["SEALCRAFT_DATA_ROOT"] = str(release)
     env.pop("SEALLIB_DATA_ROOT", None)
     subprocess.run(
         [
@@ -145,9 +158,19 @@ from pathlib import Path
 from wsgiref.util import setup_testing_defaults
 import json
 import os
+import sys
+from unittest.mock import patch
+from django.db import connections
+from django.test import override_settings
 from railway_app import create_application
 
-app = create_application()
+with patch('railway_app.verify'):
+    app = create_application()
+if sys.argv[1] == 'connections':
+    assert all(db.connection is None for db in connections.all(initialized_only=True))
+    sys.exit(0)
+from django.contrib.sessions.models import Session
+
 def get(path, secure=True, **overrides):
     env = {}
     setup_testing_defaults(env)
@@ -178,6 +201,19 @@ def post(path, form, origin='https://studio.example.org'):
                CONTENT_TYPE='application/x-www-form-urlencoded',
                **{'wsgi.input': BytesIO(body)})
 csrf = json.loads(body)['csrf']
+with override_settings(ACCOUNT_RATE_LIMITS={'session_bootstrap': '4/m/key,2/m/ip'}):
+    # The first bootstrap consumed one slot under the default configuration.
+    for _ in range(2):
+        assert get('/auth/session')[0] == '200 OK'
+    count = Session.objects.count()
+    assert get('/auth/session')[0].startswith('429 ')
+    assert Session.objects.count() == count
+    assert get('/auth/session', HTTP_X_REAL_IP='192.0.2.2')[0] == '200 OK'
+    count = Session.objects.count()
+    assert get('/auth/session', HTTP_X_REAL_IP='192.0.2.3')[0].startswith('429 ')
+    assert Session.objects.count() == count
+    assert get('/auth/session', HTTP_COOKIE=cookie_header)[0] == '200 OK'
+    assert Session.objects.count() == count
 assert post('/auth/google', {'csrfmiddlewaretoken': csrf}, 'https://other.example')[0].startswith('403 ')
 status, _, body = post('/auth/google', {'csrfmiddlewaretoken': csrf})
 assert status == '200 OK', status
@@ -185,7 +221,11 @@ assert parse_qs(urlsplit(json.loads(body)['url']).query)['redirect_uri'] == [
     'https://studio.example.org/auth/google/callback'
 ]
 assert post('/auth/email', {'csrfmiddlewaretoken': csrf, 'email': 'other@example.org'})[0].startswith('403 ')
+with patch('accounts.views.EmailChallenge.send') as send:
+    assert post('/auth/email', {'csrfmiddlewaretoken': csrf, 'email': 'tester@example.org'})[0] == '200 OK'
+    send.assert_called_once()
 """,
+            check,
         ],
         env=env,
         cwd=Path(__file__).resolve().parents[1],
