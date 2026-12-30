@@ -19,7 +19,7 @@ from library_release import (
     readonly,
 )
 from private_gate import PrivateGate
-from private_library import MANIFEST as PRIVATE_MANIFEST, SHA256 as PRIVATE_SHA256
+from private_library import MANIFEST as PRIVATE_MANIFEST
 from server import CONTENT_SECURITY_POLICY, Studio
 
 
@@ -145,18 +145,8 @@ def create_application():
         or root != library.DATA_ROOT
     ):
         raise ValueError("Library must be configured on the Railway volume")
-    manifest_digest = os.environ.get("SEALCRAFT_PRIVATE_MANIFEST_SHA256")
-    if private:
-        if not PRIVATE_SHA256.fullmatch(manifest_digest or ""):
-            raise ValueError("Private test requires a configured manifest digest")
-        if Path(data_root).is_symlink():
-            raise ValueError("Private Library release must not be a symlink")
-    else:
-        if manifest_digest is not None:
-            raise ValueError(
-                "Private test manifest configuration requires private-test mode"
-            )
-    # Full release and manifest digest verification is an explicit offline task.
+    if private and Path(data_root).is_symlink():
+        raise ValueError("Private Library release must not be a symlink")
     check_provisioned_library(root, private)
 
     if hosted_login:

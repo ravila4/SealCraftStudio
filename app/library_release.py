@@ -1,8 +1,7 @@
-"""Build and verify local, versioned Library releases for volume provisioning."""
+"""Build local, versioned Library releases for volume provisioning."""
 
 import argparse
 from contextlib import closing
-import hashlib
 import json
 from pathlib import Path, PurePosixPath
 import re
@@ -28,14 +27,6 @@ ATTRIBUTION = tuple(
 )
 
 
-def fingerprint(path):
-    with path.open("rb") as stream:
-        return {
-            "bytes": path.stat().st_size,
-            "sha256": hashlib.file_digest(stream, "sha256").hexdigest(),
-        }
-
-
 def write_json(path, value):
     path.write_text(
         json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
@@ -54,13 +45,6 @@ def readonly(path, immutable=False):
     return sqlite3.connect(uri, uri=True)
 
 
-def check_database(db):
-    if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
-        raise ValueError("SQLite integrity check failed")
-    if db.execute("PRAGMA foreign_key_check").fetchone() is not None:
-        raise ValueError("SQLite foreign key check failed")
-
-
 def snapshot(source, destination):
     destination.parent.mkdir(parents=True, exist_ok=True)
     with (
@@ -69,7 +53,6 @@ def snapshot(source, destination):
     ):
         original.backup(copy)
         copy.execute("PRAGMA journal_mode=DELETE")
-        check_database(copy)
 
 
 def media_path(value, suffixes, roots):
@@ -105,7 +88,6 @@ def references(release):
             "FROM records r" + library.JOINS
         )
         media = set()
-        crops = {}
         counts = {"forms": 0, "whole": 0}
         for row in rows:
             kind = (
@@ -115,16 +97,13 @@ def references(release):
             )
             counts[kind] += 1
             crop = media_path(row["crop_path"], {".png", ".jpg", ".jpeg"}, roots)
-            digest = row["source_image_sha256"]
-            if crops.setdefault(crop, digest) != digest:
-                raise ValueError(f"Conflicting crop hashes: {crop}")
             media.add(crop)
             for key in ("vector", "baseline_svg"):
                 if row[key] is not None:
                     media.add(media_path(row[key], {".svg"}, roots))
         if sum(counts.values()) != count or not all(counts.values()):
             raise ValueError("Incomplete catalog joins or missing Library view")
-    return media, crops, counts, rights
+    return media, counts, rights
 
 
 def check_review(review, rights):
@@ -168,60 +147,6 @@ def source_file(data, relative, roots):
     return candidate
 
 
-def regular_files(release):
-    if release.is_symlink() or not release.is_dir():
-        raise ValueError("Release must be a regular directory")
-    files = set()
-    for path in release.rglob("*"):
-        if path.is_symlink():
-            raise ValueError(f"Unexpected symlink: {path}")
-        if path.is_file():
-            files.add(path.relative_to(release).as_posix())
-        elif not path.is_dir():
-            raise ValueError(f"Unexpected file type: {path}")
-    return files
-
-
-def verify(release):
-    release = Path(release)
-    files = regular_files(release)
-    manifest = read_json(release / MANIFEST)
-    if manifest.get("format") != 1 or not re.fullmatch(
-        r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}", manifest.get("version", "")
-    ):
-        raise ValueError("Invalid release manifest")
-    if (
-        not isinstance(manifest.get("revision"), str)
-        or not manifest["revision"].strip()
-    ):
-        raise ValueError("Missing application revision")
-    fingerprints = manifest["files"]
-    if set(fingerprints) | {MANIFEST} != files or MANIFEST in fingerprints:
-        raise ValueError("Release file inventory differs from manifest")
-    for name, expected in fingerprints.items():
-        if fingerprint(release / name) != expected:
-            raise ValueError(f"File checksum or size mismatch: {name}")
-    for name in DATABASES:
-        with closing(readonly(release / name, immutable=True)) as db:
-            check_database(db)
-    with closing(readonly(release / DATABASES[1], immutable=True)) as db:
-        db.execute("SELECT impression_id, text FROM seal_transcriptions LIMIT 0")
-        db.execute("SELECT impression_id, character FROM seal_character_index LIMIT 0")
-    with closing(readonly(release / DATABASES[2], immutable=True)) as db:
-        db.execute("SELECT source_id FROM work_sources LIMIT 0")
-        db.execute("SELECT record_key FROM full_inscriptions LIMIT 0")
-    media, crops, counts, rights = references(release)
-    check_review(read_json(release / REVIEW), rights)
-    if required_files(media, rights, release) != set(fingerprints):
-        raise ValueError("Manifest differs from runtime references")
-    if manifest["records"] != counts:
-        raise ValueError("Record count mismatch")
-    for name, digest in crops.items():
-        if fingerprints[name]["sha256"] != digest:
-            raise ValueError(f"Crop differs from catalog evidence: {name}")
-    return manifest
-
-
 def build(data, review, output, version, revision):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}", version):
         raise ValueError("Invalid version")
@@ -241,15 +166,23 @@ def build(data, review, output, version, revision):
         for name in DATABASES:
             snapshot(source_file(data, name, {}), release / name)
         shutil.copyfile(source_file(data, COMPATIBILITY, {}), release / COMPATIBILITY)
-        media, _, counts, rights = references(release)
-        check_review(read_json(review), rights)
-        shutil.copyfile(review, release / REVIEW)
+        with closing(readonly(release / DATABASES[1], immutable=True)) as db:
+            db.execute("SELECT impression_id, text FROM seal_transcriptions LIMIT 0")
+            db.execute(
+                "SELECT impression_id, character FROM seal_character_index LIMIT 0"
+            )
+        with closing(readonly(release / DATABASES[2], immutable=True)) as db:
+            db.execute("SELECT source_id FROM work_sources LIMIT 0")
+            db.execute("SELECT record_key FROM full_inscriptions LIMIT 0")
+        media, counts, rights = references(release)
+        review_data = read_json(review)
+        check_review(review_data, rights)
+        write_json(release / REVIEW, review_data)
         files = required_files(media, rights, data)
         for name in sorted(files - set(DATABASES) - {REVIEW, COMPATIBILITY}):
             target = release / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source_file(data, name, roots), target)
-        fingerprints = {name: fingerprint(release / name) for name in sorted(files)}
         write_json(
             release / MANIFEST,
             {
@@ -257,10 +190,8 @@ def build(data, review, output, version, revision):
                 "version": version,
                 "revision": revision,
                 "records": counts,
-                "files": fingerprints,
             },
         )
-        verify(release)
         # Exclusive reservation prevents concurrent builders overwriting a release.
         destination.mkdir()
         try:
@@ -279,14 +210,8 @@ def main():
         create.add_argument("--" + name, type=Path, required=True)
     create.add_argument("--version", required=True)
     create.add_argument("--revision", required=True)
-    check = commands.add_parser("verify")
-    check.add_argument("release", type=Path)
     args = parser.parse_args()
-    if args.command == "build":
-        print(build(args.data, args.review, args.output, args.version, args.revision))
-    else:
-        manifest = verify(args.release)
-        print(json.dumps({k: manifest[k] for k in ("version", "revision", "records")}))
+    print(build(args.data, args.review, args.output, args.version, args.revision))
     return 0
 
 

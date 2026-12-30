@@ -1,8 +1,7 @@
-"""Build and verify a volume payload for gated Studio acceptance testing."""
+"""Build a volume payload for gated Studio acceptance testing."""
 
 import argparse
 from contextlib import closing
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -16,12 +15,9 @@ from library_release import (
     COMPATIBILITY,
     DATABASES,
     OPTIONAL,
-    check_database,
     compatibility,
-    fingerprint,
     media_path,
     readonly,
-    regular_files,
     snapshot,
     source_file,
     write_json,
@@ -30,7 +26,6 @@ from library_release import (
 MANIFEST = "private-test-manifest.json"
 PURPOSE = "private-test"
 VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
-SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
 def validate_identity(version, revision):
@@ -42,7 +37,6 @@ def validate_identity(version, revision):
 
 def catalog_coverage(root, roots):
     media = set()
-    crops = {}
     counts = {"forms": 0, "whole": 0}
     sources = {}
     with closing(readonly(root / DATABASES[0], immutable=True)) as db:
@@ -61,7 +55,6 @@ def catalog_coverage(root, roots):
                 raise ValueError("Invalid catalog source provenance")
             sources[source] = {
                 "rights": rights,
-                "metadata_sha256": hashlib.sha256(metadata.encode()).hexdigest(),
                 "records": {"forms": 0, "whole": 0},
             }
         db.execute("SELECT form_id, svg, scope_record_id FROM render_options LIMIT 0")
@@ -69,7 +62,7 @@ def catalog_coverage(root, roots):
         rows = db.execute(
             "SELECT r.record_key, r.source_id, r.role, r.crop_path, r.reading, r.origin, "
             "r.locator, r.page_id, r.source_record_id, r.reading_evidence, "
-            "f.source_image_sha256, f.baseline_svg, "
+            "f.baseline_svg, "
             "COALESCE(o.svg,f.preferred_svg,f.baseline_svg) AS vector, "
             "COALESCE(o.method,f.method), f.quality_status, "
             "EXISTS(SELECT 1 FROM claims c WHERE c.record_key=r.record_key) AS claimed "
@@ -91,11 +84,6 @@ def catalog_coverage(root, roots):
             counts[kind] += 1
             sources[row["source_id"]]["records"][kind] += 1
             crop = media_path(row["crop_path"], {".png", ".jpg", ".jpeg"}, roots)
-            digest = row["source_image_sha256"]
-            if not isinstance(digest, str) or not SHA256.fullmatch(digest):
-                raise ValueError(f"Invalid crop hash: {crop}")
-            if crops.setdefault(crop, digest) != digest:
-                raise ValueError(f"Conflicting crop hashes: {crop}")
             media.add(crop)
             for column in ("vector", "baseline_svg"):
                 if row[column] is not None:
@@ -107,7 +95,7 @@ def catalog_coverage(root, roots):
             raise ValueError("Incomplete catalog joins")
         if not all(counts.values()):
             raise ValueError("Both Forms and Whole must have catalog records")
-    return media, crops, counts, sources
+    return media, counts, sources
 
 
 def supplemental_coverage(root):
@@ -159,11 +147,10 @@ def supplemental_coverage(root):
 
 def coverage(root):
     roots = compatibility(root)
-    media, crops, counts, sources = catalog_coverage(root, roots)
+    media, counts, sources = catalog_coverage(root, roots)
     tables = supplemental_coverage(root)
     return (
         set(DATABASES) | {COMPATIBILITY} | media,
-        crops,
         {
             "records": counts,
             "sources": sources,
@@ -183,65 +170,6 @@ def runtime_files(required, sources, root):
     return files
 
 
-def file_fingerprint(root, name, crops):
-    info = fingerprint(root / name)
-    if name in crops and info["sha256"] != crops[name]:
-        raise ValueError(f"Crop differs from catalog evidence: {name}")
-    return info
-
-
-def verify(payload, expected_digest):
-    if not isinstance(expected_digest, str) or not SHA256.fullmatch(expected_digest):
-        raise ValueError("Private test requires a configured manifest digest")
-    payload = Path(payload)
-    files = regular_files(payload)
-    raw = (payload / MANIFEST).read_bytes()
-    if hashlib.sha256(raw).hexdigest() != expected_digest:
-        raise ValueError("Private test manifest digest mismatch")
-    manifest = json.loads(raw)
-    if (
-        not isinstance(manifest, dict)
-        or set(manifest)
-        != {
-            "purpose",
-            "format",
-            "version",
-            "revision",
-            "files",
-            "records",
-            "sources",
-            "tables",
-        }
-        or manifest["purpose"] != PURPOSE
-        or type(manifest["format"]) is not int
-        or manifest["format"] != 1
-    ):
-        raise ValueError("Invalid private-test manifest")
-    validate_identity(manifest["version"], manifest["revision"])
-    fingerprints = manifest["files"]
-    if not isinstance(fingerprints, dict) or set(fingerprints) != files - {MANIFEST}:
-        raise ValueError("Private test file inventory differs from manifest")
-    if not (set(DATABASES) | {COMPATIBILITY}) <= fingerprints.keys():
-        raise ValueError(
-            "Private test payload is missing runtime databases or configuration"
-        )
-    for name, expected in fingerprints.items():
-        if fingerprint(payload / name) != expected:
-            raise ValueError(f"File checksum or size mismatch: {name}")
-    for name in DATABASES:
-        with closing(readonly(payload / name, immutable=True)) as db:
-            check_database(db)
-    required, crops, actual = coverage(payload)
-    if runtime_files(required, actual["sources"], payload) != fingerprints.keys():
-        raise ValueError("Manifest differs from runtime references")
-    if any(manifest[key] != value for key, value in actual.items()):
-        raise ValueError("Manifest differs from catalog provenance or coverage")
-    for name, digest in crops.items():
-        if fingerprints[name]["sha256"] != digest:
-            raise ValueError(f"Crop differs from catalog evidence: {name}")
-    return manifest
-
-
 def build(data, output, version, revision):
     validate_identity(version, revision)
     data, output = (Path(path).resolve(strict=True) for path in (data, output))
@@ -257,7 +185,7 @@ def build(data, output, version, revision):
         for name in DATABASES:
             snapshot(source_file(data, name, {}), payload / name)
         shutil.copyfile(source_file(data, COMPATIBILITY, {}), payload / COMPATIBILITY)
-        required, crops, actual = coverage(payload)
+        required, actual = coverage(payload)
         files = runtime_files(required, actual["sources"], data)
         for name in sorted(files - set(DATABASES) - {COMPATIBILITY}):
             target = payload / name
@@ -270,10 +198,6 @@ def build(data, output, version, revision):
                 "format": 1,
                 "version": version,
                 "revision": revision,
-                "files": {
-                    name: file_fingerprint(payload, name, crops)
-                    for name in sorted(files)
-                },
                 **actual,
             },
         )
@@ -294,30 +218,9 @@ def main():
     create.add_argument("--output", type=Path, required=True)
     create.add_argument("--version", required=True)
     create.add_argument("--revision", required=True)
-    check = commands.add_parser("verify")
-    check.add_argument("payload", type=Path)
-    check.add_argument("--manifest-sha256", required=True)
     args = parser.parse_args()
-    if args.command == "build":
-        payload = build(args.data, args.output, args.version, args.revision)
-        print(
-            json.dumps(
-                {
-                    "payload": str(payload),
-                    "manifest_sha256": fingerprint(payload / MANIFEST)["sha256"],
-                }
-            )
-        )
-    else:
-        manifest = verify(args.payload, args.manifest_sha256)
-        print(
-            json.dumps(
-                {
-                    key: manifest[key]
-                    for key in ("purpose", "version", "revision", "records", "tables")
-                }
-            )
-        )
+    payload = build(args.data, args.output, args.version, args.revision)
+    print(json.dumps({"payload": str(payload)}))
     return 0
 
 

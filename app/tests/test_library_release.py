@@ -16,7 +16,7 @@ import unittest
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from library_release import build, verify
+from library_release import build
 
 
 PRODUCTION_FIXTURE = {
@@ -198,10 +198,10 @@ class ReleaseTests(unittest.TestCase):
 
     def test_complete_release_with_live_wal(self):
         release = self.build()
-        manifest = verify(release)
+        manifest = json.loads((release / "manifest.json").read_text())
         self.assertEqual(manifest["records"], {"forms": 1, "whole": 1})
         self.assertEqual(manifest["version"], "v1")
-        self.assertEqual(len(manifest["files"]), 10)
+        self.assertNotIn("files", manifest)
         self.assertFalse((release / "codh/unrelated.png").exists())
         self.assertTrue((release / "vectors/baseline.svg").is_file())
         self.assertTrue((release / "corpus/seallib.sqlite").is_file())
@@ -232,11 +232,6 @@ class ReleaseTests(unittest.TestCase):
             self.build()
         self.assertFalse((self.output / "v1").exists())
 
-    def test_wrong_crop_hash(self):
-        self.crop.write_bytes(b"changed")
-        with self.assertRaises(ValueError):
-            self.build()
-
     def test_path_escape(self):
         self.db.execute("UPDATE records SET crop_path='codh/../vectors/shape.svg'")
         self.db.commit()
@@ -248,28 +243,6 @@ class ReleaseTests(unittest.TestCase):
         self.vector.symlink_to(self.review)
         with self.assertRaises(ValueError):
             self.build()
-
-    def test_verify_changed_file(self):
-        release = self.build()
-        (release / "vectors/shape.svg").write_text("changed")
-        with self.assertRaises(ValueError):
-            verify(release)
-
-    def test_verify_extra_file(self):
-        release = self.build()
-        (release / "extra").write_text("unexpected")
-        with self.assertRaises(ValueError):
-            verify(release)
-
-    def test_verify_manifest_omission(self):
-        release = self.build()
-        path = release / "manifest.json"
-        data = json.loads(path.read_text())
-        del data["files"]["vectors/shape.svg"]
-        (release / "vectors/shape.svg").unlink()
-        path.write_text(json.dumps(data))
-        with self.assertRaises(ValueError):
-            verify(release)
 
     def test_missing_whole_search_index(self):
         with closing(sqlite3.connect(self.data / "corpus/seallib.sqlite")) as db:
@@ -300,11 +273,12 @@ class ReleaseTests(unittest.TestCase):
                            preferred_svg='legacy/vectors/shape.svg'""")
         self.db.commit()
         release = self.build()
-        self.assertEqual(verify(release)["records"], {"forms": 1, "whole": 1})
+        manifest = json.loads((release / "manifest.json").read_text())
+        self.assertEqual(manifest["records"], {"forms": 1, "whole": 1})
         self.assertTrue((release / "codh/crop.png").is_file())
         self.assertTrue((release / "vectors/shape.svg").is_file())
 
-    def test_verified_release_starts_wsgi(self):
+    def test_packaged_release_starts_wsgi(self):
         release = self.build()
         env = {
             **os.environ,

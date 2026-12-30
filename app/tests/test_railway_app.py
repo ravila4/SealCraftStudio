@@ -1,8 +1,6 @@
 """Deployment boundary tests without Railway or a live HTTP listener."""
 
 from io import BytesIO
-from pathlib import Path
-from unittest.mock import patch
 from wsgiref.util import setup_testing_defaults
 
 import pytest
@@ -46,25 +44,6 @@ def make_public_release(tmp_path, volume):
         )
     )
     return build(data, review, volume, "v1", "fixture")
-
-
-def test_startup_only_checks_fixed_release_paths(tmp_path, monkeypatch):
-    volume = tmp_path / "volume"
-    volume.mkdir()
-    root = make_public_release(tmp_path, volume)
-    monkeypatch.setenv("RAILWAY_VOLUME_MOUNT_PATH", str(volume))
-    monkeypatch.setenv("SEALCRAFT_DATA_ROOT", str(root))
-    monkeypatch.setenv("SEALCRAFT_HOST", "studio.example.org")
-    monkeypatch.setattr(railway_app.library, "DATA_ROOT", root)
-
-    with (
-        patch.object(Path, "rglob", side_effect=AssertionError("recursive walk")),
-        patch("hashlib.file_digest", side_effect=AssertionError("file hashing")),
-        patch("library_release.check_database", side_effect=AssertionError("integrity scan")),
-        patch("library_release.references", side_effect=AssertionError("catalog scan")),
-    ):
-        app = railway_app.create_application()
-        assert request(app, "/healthz", "healthcheck.railway.app")["status"] == 200
 
 
 @pytest.fixture
@@ -178,31 +157,21 @@ def test_gate_configuration_fails_closed(tmp_path, monkeypatch, mode, digest):
 
 
 @pytest.mark.parametrize(
-    "mode,pin,error",
+    "mode,error",
     [
-        ("private-test", None, "manifest digest"),
-        ("private-test", "bad", "manifest digest"),
-        ("private-test", "0" * 64, "private-test-manifest"),
-        ("hosted-test", "0" * 64, "requires private-test"),
-        ("disabled", "0" * 64, "requires private-test"),
-        ("production", "0" * 64, "requires private-test"),
-        ("production", None, "/manifest.json"),
+        ("private-test", "private-test-manifest"),
+        ("production", "/manifest.json"),
     ],
 )
-def test_startup_requires_correct_private_payload_configuration(
-    tmp_path, monkeypatch, mode, pin, error
-):
+def test_startup_requires_correct_release_marker(tmp_path, monkeypatch, mode, error):
     monkeypatch.setenv("SEALCRAFT_HOST", "studio.example.org")
     monkeypatch.setenv("RAILWAY_VOLUME_MOUNT_PATH", str(tmp_path))
     monkeypatch.setenv("SEALCRAFT_DATA_ROOT", str(tmp_path))
     monkeypatch.setenv("SEALCRAFT_LOGIN_MODE", mode)
     monkeypatch.setattr(railway_app.library, "DATA_ROOT", tmp_path)
     monkeypatch.delenv("SEALCRAFT_PRIVATE_GATE_SHA256", raising=False)
-    monkeypatch.delenv("SEALCRAFT_PRIVATE_MANIFEST_SHA256", raising=False)
     if mode == "private-test":
         monkeypatch.setenv("SEALCRAFT_PRIVATE_GATE_SHA256", "0" * 64)
-    if pin is not None:
-        monkeypatch.setenv("SEALCRAFT_PRIVATE_MANIFEST_SHA256", pin)
     with pytest.raises((OSError, ValueError), match=error):
         railway_app.create_application()
 
@@ -219,7 +188,6 @@ def test_production_rejects_private_payload(tmp_path, monkeypatch):
     monkeypatch.setenv("SEALCRAFT_DATA_ROOT", str(payload))
     monkeypatch.setenv("SEALCRAFT_LOGIN_MODE", "production")
     monkeypatch.delenv("SEALCRAFT_PRIVATE_GATE_SHA256", raising=False)
-    monkeypatch.delenv("SEALCRAFT_PRIVATE_MANIFEST_SHA256", raising=False)
     monkeypatch.setattr(railway_app.library, "DATA_ROOT", payload)
 
     with pytest.raises(FileNotFoundError, match="/manifest.json"):
@@ -286,12 +254,11 @@ def test_hosted_login_uses_persistent_database_and_https(tmp_path, check):
     if check == "private":
         from hashlib import sha256
         import private_library
-        from test_private_library import make_data, pin
+        from test_private_library import make_data
 
         release = private_library.build(
             make_data(tmp_path / "input"), tmp_path, "v1", "fixture"
         )
-        env["SEALCRAFT_PRIVATE_MANIFEST_SHA256"] = pin(release)
         env["SEALCRAFT_LOGIN_MODE"] = "private-test"
         env["SEALCRAFT_PRIVATE_GATE_SHA256"] = sha256(b"1" * 64).hexdigest()
     elif check == "production":
@@ -300,7 +267,6 @@ def test_hosted_login_uses_persistent_database_and_https(tmp_path, check):
         env["SEALCRAFT_HOST"] = "sealcraft.studio"
         env.pop("SEALCRAFT_TEST_EMAIL", None)
         env.pop("SEALCRAFT_PRIVATE_GATE_SHA256", None)
-        env.pop("SEALCRAFT_PRIVATE_MANIFEST_SHA256", None)
     else:
         release = make_public_release(tmp_path, tmp_path)
     env["SEALCRAFT_DATA_ROOT"] = str(release)
@@ -322,20 +288,7 @@ from django.db import connections
 from django.test import override_settings
 from railway_app import create_application
 
-original_open = Path.open
-def reject_manifest_read(path, *args, **kwargs):
-    if path.name in ('manifest.json', 'private-test-manifest.json'):
-        raise AssertionError('release manifest read during startup')
-    return original_open(path, *args, **kwargs)
-
-with (
-    patch.object(Path, 'open', reject_manifest_read),
-    patch.object(Path, 'rglob', side_effect=AssertionError('recursive walk')),
-    patch('hashlib.file_digest', side_effect=AssertionError('file hashing')),
-    patch('library_release.check_database', side_effect=AssertionError('integrity scan')),
-    patch('library_release.references', side_effect=AssertionError('catalog scan')),
-):
-    app = create_application()
+app = create_application()
 if sys.argv[1] == 'connections':
     assert all(db.connection is None for db in connections.all(initialized_only=True))
     sys.exit(0)

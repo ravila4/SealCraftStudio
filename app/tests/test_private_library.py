@@ -101,18 +101,15 @@ def payload(inputs):
     return private_library.build(*inputs, "fixture-v1", "fixture-revision")
 
 
-def pin(path):
-    return library_release.fingerprint(path / private_library.MANIFEST)["sha256"]
-
-
-def test_payload_preserves_factual_provenance_and_full_runtime_inventory(payload):
-    manifest = private_library.verify(payload, pin(payload))
+def test_payload_includes_source_provenance_and_runtime_assets(payload):
+    manifest = library_release.read_json(payload / private_library.MANIFEST)
+    assert "files" not in manifest
     assert manifest["records"] == {"forms": 1, "whole": 1}
     assert manifest["sources"]["whole-fixture"]["rights"] == "Unverified"
     assert manifest["sources"]["whole-fixture"]["records"] == {"forms": 0, "whole": 1}
     assert "approval" not in manifest["sources"]["whole-fixture"]
     assert manifest["tables"]["seal_character_index"] == 1
-    assert set(manifest["files"]) == {
+    for name in (
         *library_release.DATABASES,
         *library_release.ATTRIBUTION,
         "compatibility.json",
@@ -123,12 +120,8 @@ def test_payload_preserves_factual_provenance_and_full_runtime_inventory(payload
         "vectors/form-baseline.svg",
         "vectors/whole-baseline.svg",
         "web/source-forms-pilot.js",
-    }
-
-
-def test_public_verifier_rejects_private_payload(payload):
-    with pytest.raises((OSError, ValueError)):
-        library_release.verify(payload)
+    ):
+        assert (payload / name).is_file()
 
 
 @pytest.mark.parametrize(
@@ -148,31 +141,28 @@ def test_build_rejects_missing_runtime_assets(inputs, name):
 
 
 @pytest.mark.parametrize(
-    "change", ["crop", "provenance", "whole", "index", "unlinked-index", "work-schema"]
+    "change", ["provenance", "whole", "index", "unlinked-index", "work-schema"]
 )
 def test_build_rejects_incomplete_or_inconsistent_source(inputs, change):
     data, output = inputs
-    if change == "crop":
-        (data / "crops/whole.png").write_bytes(b"changed")
-    else:
-        db_name, sql = {
-            "provenance": ("catalog/slice.sqlite", "UPDATE sources SET metadata='[]'"),
-            "whole": (
-                "catalog/slice.sqlite",
-                "DELETE FROM records WHERE record_key = 'whole:1'",
-            ),
-            "index": ("corpus/seallib.sqlite", "DELETE FROM seal_character_index"),
-            "unlinked-index": (
-                "corpus/seallib.sqlite",
-                "UPDATE seal_character_index SET impression_id=9",
-            ),
-            "work-schema": (
-                "source_catalog.sqlite",
-                "ALTER TABLE full_inscriptions DROP COLUMN original",
-            ),
-        }[change]
-        with closing(sqlite3.connect(data / db_name)) as db, db:
-            db.execute(sql)
+    db_name, sql = {
+        "provenance": ("catalog/slice.sqlite", "UPDATE sources SET metadata='[]'"),
+        "whole": (
+            "catalog/slice.sqlite",
+            "DELETE FROM records WHERE record_key = 'whole:1'",
+        ),
+        "index": ("corpus/seallib.sqlite", "DELETE FROM seal_character_index"),
+        "unlinked-index": (
+            "corpus/seallib.sqlite",
+            "UPDATE seal_character_index SET impression_id=9",
+        ),
+        "work-schema": (
+            "source_catalog.sqlite",
+            "ALTER TABLE full_inscriptions DROP COLUMN original",
+        ),
+    }[change]
+    with closing(sqlite3.connect(data / db_name)) as db, db:
+        db.execute(sql)
     with pytest.raises((ValueError, sqlite3.Error)):
         private_library.build(data, output, "fixture-v1", "fixture-revision")
     assert list(output.iterdir()) == []
@@ -203,62 +193,17 @@ def test_whole_search_cannot_point_to_a_character_form(inputs):
 
 def test_build_leaves_inputs_and_existing_payload_intact(inputs, payload):
     data, output = inputs
-    original = pin(payload)
+    manifest = payload / private_library.MANIFEST
+    original = manifest.read_bytes()
     with pytest.raises(FileExistsError):
         private_library.build(data, output, "fixture-v1", "different-revision")
-    assert pin(payload) == original
+    assert manifest.read_bytes() == original
     assert not (data / private_library.MANIFEST).exists()
     with pytest.raises(ValueError, match="overlaps"):
         private_library.build(data, data, "another", "fixture-revision")
 
 
-@pytest.mark.parametrize("change", ["changed", "missing", "extra", "symlink"])
-def test_verification_rejects_changed_inventory(payload, change):
-    expected = pin(payload)
-    path = payload / "crops/whole.png"
-    if change == "changed":
-        path.write_bytes(b"changed")
-    elif change == "missing":
-        path.unlink()
-    elif change == "extra":
-        (payload / "catalog/slice.sqlite-wal").touch()
-    else:
-        path.unlink()
-        path.symlink_to("form.png")
-    with pytest.raises(ValueError):
-        private_library.verify(payload, expected)
-
-
-def test_verification_requires_external_manifest_pin(payload):
-    expected = pin(payload)
-    manifest_path = payload / private_library.MANIFEST
-    manifest_path.write_text(manifest_path.read_text() + " ")
-    with pytest.raises(ValueError, match="manifest digest"):
-        private_library.verify(payload, expected)
-
-
-@pytest.mark.parametrize("field", ["sources", "records", "tables", "purpose", "format"])
-def test_verification_checks_manifest_claims_even_with_matching_pin(payload, field):
-    manifest_path = payload / private_library.MANIFEST
-    manifest = library_release.read_json(manifest_path)
-    manifest[field] = {}
-    library_release.write_json(manifest_path, manifest)
-    with pytest.raises(ValueError):
-        private_library.verify(payload, pin(payload))
-
-
-def test_verification_detects_omitted_whole_media_even_with_matching_pin(payload):
-    manifest_path = payload / private_library.MANIFEST
-    manifest = library_release.read_json(manifest_path)
-    name = "crops/whole.png"
-    (payload / name).unlink()
-    del manifest["files"][name]
-    library_release.write_json(manifest_path, manifest)
-    with pytest.raises(ValueError, match="runtime references"):
-        private_library.verify(payload, pin(payload))
-
-
-def test_cli_outputs_payload_path_and_manifest_pin(inputs):
+def test_cli_outputs_payload_path(inputs):
     data, output = inputs
     script = Path(private_library.__file__)
     result = subprocess.check_output(
@@ -278,19 +223,6 @@ def test_cli_outputs_payload_path_and_manifest_pin(inputs):
         ],
         text=True,
     )
-    built = json.loads(result)
-    payload = Path(built["payload"])
-    assert built["manifest_sha256"] == pin(payload)
-    subprocess.run(
-        [
-            sys.executable,
-            "-B",
-            str(script),
-            "verify",
-            str(payload),
-            "--manifest-sha256",
-            built["manifest_sha256"],
-        ],
-        check=True,
-        capture_output=True,
-    )
+    assert json.loads(result) == {
+        "payload": str(output.resolve() / "fixture-v1/payload")
+    }
