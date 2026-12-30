@@ -1,0 +1,17 @@
+'use strict';
+const assert=require('node:assert/strict');
+const A=require('../web/source-forms'),D=require('../web/design-file'),C=require('../web/creator');
+const hex='a'.repeat(64);
+const source={title:'Example',creator:'Unspecified',holder:'Unspecified',provider:'Unspecified',dataset:'Example',url:'Unspecified',record:'sample',sourceId:'sample',cropSha256:hex,svgSha256:hex,license:'Unspecified',notice:'Recorded reading candidate',formId:'sample',sourceRecordId:'sample',role:'whole_impression',readingEvidence:'unassigned',qualityStatus:'review_required',renderMethod:'baseline',locator:'page',pathSha256:hex};
+const whole={id:'history:sample',path:'M0 0 L10 0 L10 10 L0 10 Z M3 3 L7 3 L7 7 L3 7 Z',viewBox:'0 0 10 10',fillRule:'evenodd',source};
+const state={whole,positions:[],next:1};
+assert.deepEqual(C.exportStatus(state,[]),{allowed:true,reason:'whole'});
+const xml=C.artworkSVG(state,[]);
+assert(xml.includes('seal-whole-impression')&&xml.includes('fill-rule="evenodd"')&&!xml.includes('seal-occ-'));
+assert.deepEqual(D.decode(D.encode(state,[])).whole,whole);
+const document=JSON.parse(D.encode(state,[]));
+assert.equal(document.format,'SealCraft-design');
+assert.deepEqual(D.decode(JSON.stringify({...document,format:'SealLib-design'})).whole,whole);
+assert.throws(()=>A.whole({...whole,path:'M0 0 L1 1 Z'}));
+const glyph=A.glyph({id:'history:sample:738b',character:'王',readingStatus:'model_candidate',path:whole.path,fillRule:'evenodd',source:{...source,formId:hex,role:'single_character_candidate',readingEvidence:'model_candidate'}});
+assert.equal(glyph.provenance.readingStatus,'model_candidate');

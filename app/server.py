@@ -1,0 +1,113 @@
+"""Run the local studio with python3 -B app/server.py."""
+import argparse
+import json
+import hashlib
+import mimetypes
+import re
+import sqlite3
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import library
+import cff_outline
+
+WEB = Path(__file__).resolve().parent / "web"
+
+BROWSER_PAYLOADS = {"source-forms-pilot.js", "legacy-source-record.js"}
+
+
+def browser_payload(name):
+    if name not in BROWSER_PAYLOADS:
+        raise ValueError("Unknown historical browser payload")
+    path = library.DATA_ROOT / "web" / name
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        return b""
+
+
+class Handler(BaseHTTPRequestHandler):
+    def reply(self, data, content_type, status=200):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; connect-src 'self' https://api.mymemory.translated.net; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def json(self, data, status=200):
+        self.reply(json.dumps(data, ensure_ascii=False).encode(), "application/json", status)
+
+    def do_POST(self):
+        host = self.headers.get("Host")
+        if host not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}") or self.headers.get("Origin") != "http://" + host:
+            self.json({"error": "local_origin_required"}, 403)
+            return
+        url = urlsplit(self.path)
+        if url.path == "/api/cff-outline" and self.headers.get_content_type() == "application/octet-stream":
+            try:
+                size=int(self.headers.get("Content-Length","0"))
+                if not 0 < size <= cff_outline.MAX_FONT:
+                    raise ValueError("Invalid font size")
+                scalars=[int(n) for n in parse_qs(url.query).get("scalars",[""])[0].split(",")]
+                self.json(cff_outline.extract(self.rfile.read(size),scalars))
+            except (ValueError,OSError):
+                self.json({"error":"cff_unavailable"},400)
+            return
+        self.json({"error": "invalid_request"}, 400)
+
+    def do_GET(self):
+        if self.headers.get("Host") not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"):
+            self.json({"error": "Local host required"}, 403)
+            return
+        url = urlsplit(self.path)
+        query = parse_qs(url.query)
+        def arg(name, default=""):
+            return query.get(name, [default])[0]
+        try:
+            if url.path in ("/api/search", "/api/impressions", "/api/catalog"):
+                reading = arg("reading")
+                offset = int(arg("offset", "0"))
+                if len(reading) > 12 or not 0 <= offset <= 200000:
+                    raise ValueError("Invalid query")
+                self.json(library.catalog_page(reading,offset,arg("kind")=="impressions") if url.path=="/api/catalog" else (library.search if url.path == "/api/search" else library.impressions)(reading, offset))
+            elif url.path == "/api/impression-media":
+                self.reply(*library.media(library.IMPRESSION_KEY_PREFIX+arg("key"),"crop"))
+            elif url.path == "/api/whole":
+                self.json(library.select_whole(arg("key")))
+            elif url.path == "/api/cff-outline":
+                raw=(WEB.parent/"assets/SealSans-Regular_v1.otf").read_bytes()
+                if hashlib.sha256(raw).hexdigest()!="f4bd309fd421b158da4a18295354a21efc12090b54c30601da705dd4db4c6d63":
+                    raise ValueError("Local font changed")
+                self.json(cff_outline.extract(raw,[int(n) for n in arg("scalars").split(",")]))
+            elif url.path == "/api/source-work":
+                self.json(library.source_work(arg("sourceId")))
+            elif url.path == "/api/source-info":
+                self.json(library.source_info(arg("key"), arg("reading") or None))
+            elif url.path == "/api/select":
+                self.json(library.select(arg("key"), arg("reading")))
+            elif url.path == "/api/media" and arg("kind") in ("crop", "vector", "baseline"):
+                self.reply(*library.media(arg("key"), arg("kind")))
+            else:
+                name = url.path.removeprefix("/") or "index.html"
+                if name != "logo.svg" and not re.fullmatch(r"[A-Za-z0-9_-]+\.(?:html|js|css|txt|json)|sealie-shards/[01][0-9a-f]{2}\.js", name):
+                    raise ValueError("Unknown resource")
+                if name in BROWSER_PAYLOADS:
+                    self.reply(browser_payload(name), "application/javascript")
+                    return
+                path = WEB / name
+                if not path.is_file():
+                    raise ValueError("Unknown resource")
+                self.reply(path.read_bytes(), mimetypes.guess_type(path)[0] or "application/octet-stream")
+        except (ValueError, OSError, sqlite3.Error):
+            self.json({"error": "Local resource unavailable or invalid"}, 404)
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, default=8765)
+    args = parser.parse_args()
+    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+        print(f"http://127.0.0.1:{server.server_port}/", flush=True)
+        server.serve_forever()

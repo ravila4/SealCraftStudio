@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; img-src 'self' file: blob:; connect-src 'self' https://api.mymemory.translated.net; base-uri 'none'; object-src 'none'; form-action 'none'">
+<title>SealCraft — Seal Studio</title>
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="stylesheet" href="style.css">
+<script defer src="model.js"></script>
+<script defer src="outline-import.js"></script>
+<script defer src="wear.js"></script>
+<script defer src="creator.js"></script>
+<script defer src="ttf-outline.js"></script>
+<script defer src="seal-candidates.js"></script>
+<script defer src="font-route.js"></script>
+<script defer src="unicode-notice.js"></script>
+<script defer src="font-manifest.js"></script>
+<script defer src="sealie-manifest.js"></script>
+<script defer src="starter-outlines.js"></script>
+<script defer src="offline-font.js"></script>
+<script defer src="source-forms.js"></script>
+<script defer src="legacy-source-record.js"></script>
+<script defer src="legacy-source.js"></script>
+<script defer src="design-file.js"></script>
+<script defer src="source-forms-pilot.js"></script>
+<script defer src="ui.js"></script>
+<script defer src="form-order.js"></script>
+<script defer src="library-ui.js"></script>
+</head>
+<body>
+<header class="header">
+ <a class="brand" href="./index.html" aria-label="SealCraft"><img class="brand-mark" src="logo.svg" alt="" width="32" height="32"><span>SealCraft</span></a>
+ <nav>
+  <button id="designOpen" type="button"><span data-t="designFile">Design file</span><span id="dirtyMark" class="dirty-dot" data-t="unsaved" aria-hidden="true" hidden>Unsaved changes</span></button>
+  <button id="libraryOpen" type="button" data-t="library">Library</button>
+  <button id="aboutOpen" type="button" data-t="about">About</button>
+  <button id="language" type="button">繁體中文</button>
+  <button id="navTrigger" type="button" popovertarget="navMenu" hidden><span aria-hidden="true">⋯</span><span class="sr-only" data-t="moreOptions">More options</span></button>
+  <div id="navMenu" popover></div>
+ </nav>
+</header>
+
+<main class="studio">
+ <section class="workspace" aria-label="Seal preview" id="workspace">
+  <div class="inscription-head">
+   <div>
+    <h1 data-t="title">Craft your seal</h1>
+   </div>
+   <div class="workspace-actions"><button id="newSeal" class="quiet" type="button" data-t="newSeal">New seal</button><button id="undo" class="quiet" type="button" data-t="undo" disabled>Undo</button></div>
+  </div>
+
+  <form id="inscription" class="inscription-form">
+   <label class="inscription-label" for="text" data-t="inscription">Name or inscription</label>
+   <div class="inscription-entry"><input id="text" maxlength="64" value="王安" autocomplete="off" spellcheck="false">
+   <button id="inscriptionApply" class="primary" data-t="apply" type="submit">Apply</button></div>
+  </form>
+
+  <button id="nameOpen" class="quiet" type="button" aria-haspopup="dialog" data-t="phoneticName">Translate to Chinese</button>
+  <div class="samples" role="group" aria-labelledby="sampleLabel">
+   <span id="sampleLabel" class="sample-label" data-t="sampleLabel">Examples</span>
+   <button type="button" data-sample="李白">李白</button>
+   <button type="button" data-sample="清風明月">清風明月</button>
+   <button type="button" data-sample="青山依舊在幾度夕陽紅">青山依舊在幾度夕陽紅</button>
+  </div>
+
+  <p id="loadStatus" class="hint" role="status" hidden></p>
+
+  <div class="seal-board">
+   <button id="art" class="art" type="button" aria-label="Tap a character on the seal to edit it" aria-controls="advancedPanel"></button>
+   <div id="guide" class="guide" hidden></div>
+   <div class="paper-note" id="status" role="status"></div>
+  </div>
+
+  <div class="move-action"><button id="moveCharacters" class="quiet" type="button" aria-pressed="false" aria-controls="guide" data-t="moveCharacters">Move characters</button></div>
+
+  <div id="coverageBar" class="action-bar" hidden>
+   <p id="coverageMsg" role="status"></p>
+   <div class="button-row">
+    <button id="coverageFonts" type="button" class="quiet" data-t="chooseAnotherFont">Choose another font</button>
+    <button id="coverageSource" type="button" class="quiet" data-t="sourceForms">Source forms</button>
+    <button id="coverageEdit" type="button" class="quiet" data-t="editText">Edit inscription</button>
+   </div>
+  </div>
+
+  <div id="pendingBar" class="action-bar" hidden>
+   <p id="pendingMsg" role="status"></p>
+   <div class="button-row">
+    <button id="pendingReselect" type="button" class="primary" data-t="reselectFont">Reselect font file</button>
+   </div>
+  </div>
+
+  <p id="error" class="warning" role="alert" hidden></p>
+ </section>
+
+ <section class="tools" id="tools" aria-label="Design controls">
+  <div class="tools-top">
+   <button type="button" id="miniBack" class="mini-preview" data-role="seal-preview">
+    <span class="mini-copy"><strong id="miniText"></strong><small id="miniShape"></small></span><span data-t="viewSeal">View seal</span>
+   </button>
+  <div class="tabs" role="group" aria-label="Design tools" id="tabs">
+   <button type="button" data-tab="face" aria-pressed="true" data-t="face">Face</button>
+   <button id="advanced" type="button" data-tab="advanced" aria-pressed="false" data-t="characters">Characters</button>
+   <button type="button" data-tab="layout" aria-pressed="false" data-t="layout">Layout</button>
+   <button type="button" data-tab="style" aria-pressed="false" data-t="style">Style</button>
+   <button type="button" data-tab="finish" aria-pressed="false" data-t="finish">Finish</button>
+  </div>
+  </div>
+
+  <section id="facePanel" class="panel" data-panel="face">
+   <div class="panel-head"><h2 data-t="chooseFace">Choose a face</h2></div>
+   <div id="shapes" class="choice-grid shape-grid"></div>
+   <button id="customOpen" type="button" class="quiet custom-upload" data-t="uploadCustom">Upload custom…</button>
+   <form id="dimensionsForm" class="dimensions">
+    <h3 data-t="sealDimensions">Seal dimensions</h3>
+    <p class="hint" data-t="dimensionsHint">Sets the seal proportions and SVG page size.</p>
+    <div class="dimension-fields">
+     <label class="field"><span data-t="widthMm">Width (mm)</span><input id="widthMm" inputmode="decimal" type="text" placeholder="50" maxlength="12"></label>
+     <label class="field"><span data-t="heightMm">Height (mm)</span><input id="heightMm" inputmode="decimal" type="text" placeholder="45" maxlength="12"></label>
+    </div>
+    <div class="button-row"><button type="submit" class="primary" data-t="applyDimensions">Apply dimensions</button><button id="clearDimensions" type="button" class="quiet" data-t="clearDimensions">Clear dimensions</button></div>
+    <p id="dimensionsStatus" class="hint" role="status"></p>
+   </form>
+   <div id="rects" class="segmented" hidden>
+    <button type="button" data-orientation="portrait" data-t="portrait">Portrait</button>
+    <button type="button" data-orientation="landscape" data-t="landscape">Landscape</button>
+   </div>
+   <details id="shapeDetails">
+    <summary data-t="proportions">Customize outline</summary>
+    <div id="faceControls"></div>
+    <button id="faceReset" type="button" class="quiet" data-t="resetFace">Reset outline</button>
+   </details>
+  </section>
+
+  <section id="layoutPanel" class="panel" data-panel="layout" hidden>
+   <div class="panel-head"><h2 data-t="chooseLayout">Arrange characters</h2></div>
+   <div id="layouts" class="choice-grid layout-grid"></div>
+   <p id="contourNote" class="hint" data-t="contourNote" hidden>Shape-following layouts reshape the character outlines for this seal. These are modern design adaptations.</p>
+   <label class="field">
+    <span data-t="reading">Reading order</span>
+    <select id="order">
+     <option value="auto" data-t="autoOrder">Automatic</option>
+     <option value="colRTL" data-t="colRTL">Columns, right to left</option>
+     <option value="rowRTL" data-t="rowRTL">Rows, right to left</option>
+     <option value="rowLTR" data-t="rowLTR">Rows, left to right</option>
+    </select>
+   </label>
+   <div id="orderNote" class="order-note" aria-live="polite"></div>
+   <label class="order-toggle"><input id="showOrder" type="checkbox" aria-controls="orderPreview"><span data-t="showOrder">Show numbered reading order</span></label>
+   <div id="orderPreview" class="order-preview" hidden></div>
+   <div id="quickLayoutControls"></div>
+   <details id="layoutDetails">
+    <summary data-t="balance">Fine-tune layout</summary>
+    <div id="layoutControls"></div>
+    <div class="button-row">
+     <button id="adaptiveFit" type="button" class="quiet" aria-pressed="true" data-t="adaptiveFit">Adaptive fit</button>
+     <button id="layoutReset" type="button" class="quiet" data-t="resetLayout">Reset layout</button>
+    </div>
+   </details>
+   <h3 data-t="border">Border</h3>
+   <div id="borders" class="choice-grid border-grid"></div>
+   <p id="borderNote" class="hint" hidden></p>
+   <div id="borderControls"></div>
+  </section>
+
+  <section id="stylePanel" class="panel" data-panel="style" hidden>
+   <div class="panel-head"><h2 data-t="polarityTitle">Ink polarity</h2></div>
+   <div id="polarities" class="choice-grid polarity-grid"></div>
+   <details id="individualInk"><summary data-t="individualInk">Individual character ink</summary><div id="occurrenceInk" class="occurrence-ink"></div></details>
+   <div class="panel-head stroke-style-head"><h2 data-t="chooseStyle">Stroke style</h2></div>
+   <div id="stylePresets" class="choice-grid style-grid"></div>
+   <div id="styleControls"></div>
+  </section>
+
+  <section id="finishPanel" class="panel" data-panel="finish" hidden>
+   <div class="panel-head"><h2 data-t="chooseFinish">Texture &amp; wear</h2></div>
+   <div id="finishControls"></div>
+   <div class="button-row">
+    <button id="variation" type="button" class="quiet" data-t="variation">New variation</button>
+    <button id="finishReset" type="button" class="quiet" data-t="resetFinish">Reset finish</button>
+   </div>
+  </section>
+
+  <section id="advancedPanel" class="panel advanced-panel" data-panel="advanced" hidden>
+   <div class="panel-head">
+    <h2 data-t="advanced">Edit characters</h2>
+   </div>
+   <div id="fontFamilyBlock">
+    <div class="comparison-head"><h3 data-t="fontFamily">Font for the inscription</h3><button id="fontPositionOpen" type="button" class="quiet" data-t="addLocalFont">Add local font</button></div>
+    <p class="hint" data-t="fontReplacement">Choosing a font replaces all forms, including historical choices. Undo restores them.</p>
+    <p id="fontChoiceStatus" class="hint" role="status"></p>
+    <div id="fontFamilies" class="choice-grid font-families"></div>
+   </div>
+   <div id="positions" class="positions" aria-label="Reading sequence"></div>
+   <p id="selected" class="selection-label" role="status"></p>
+
+   <details class="placement-card" id="localTransforms">
+    <summary data-t="placement">Placement &amp; weight</summary>
+    <p class="hint" data-t="editHint">Drag on the seal, or use arrow keys and sliders. Only this occurrence moves.</p>
+    <div id="positionControls"></div>
+    <p class="hint" data-t="characterWeightHint">Negative adjustments thin the strokes. Strong thinning may remove fine details.</p>
+    <button id="positionReset" type="button" class="quiet" data-t="resetPlacement">Reset placement</button>
+   </details>
+
+   <section id="makerHistorical" class="historical-forms">
+    <div class="panel-head"><h3 data-t="chooseForms">Forms</h3><button id="sourceLibrary" class="quiet" type="button" data-t="browseAll">Browse library</button></div>
+    <div id="altBlock" class="alt-block" hidden>
+     <h3 data-t="fontVariants">Variants for this character</h3>
+     <div id="altForms" class="choice-grid alt-grid"></div>
+    </div>
+    <h3 data-t="historicalForms">Historical forms</h3>
+    <div id="sourceCards" class="choice-grid alt-grid" role="region" tabindex="0" aria-label="Historical forms quick access" hidden></div>
+    <p class="hint" data-t="compareForms">Original / Vector</p>
+    <p id="makerStatus" class="hint" role="status"></p>
+    <div id="makerResults" class="historical-grid" role="region" tabindex="0" aria-label="Source results"><div id="makerSentinel" class="catalog-sentinel" aria-hidden="true"></div></div>
+    <div class="button-row catalog-actions"><button id="makerMore" type="button" class="quiet" aria-controls="makerResults" aria-disabled="true">Load more</button></div>
+   </section>
+   <div class="button-row">
+    <button id="autoForm" type="button" class="quiet" data-t="useLookForm">Reset this form</button>
+    <button id="source" type="button" class="quiet" data-t="details">Details</button>
+   </div>
+  </section>
+  <section id="wholePanel" class="panel" hidden>
+   <h2 data-t="wholeAsset">Whole source asset</h2>
+   <p id="wholeTitle"></p>
+   <button id="wholeSource" type="button" class="quiet" data-t="details">Details</button>
+   <p class="hint" data-t="wholeHint">The original impression is one editable vector path, including its existing border.</p>
+   <div class="button-row"><button id="wholeBrowse" class="quiet" data-t="impressions">Seal impressions</button></div>
+  </section>
+  <div class="delivery">
+   <button id="saveQuick" type="button" class="quiet" data-t="saveDesignShort">Save design</button>
+   <button id="exportOpen" type="button" class="primary" data-t="export">Export SVG</button>
+   <button id="physicalOrderOpen" type="button" class="physical-order-entry" aria-haspopup="dialog" aria-controls="physicalOrderDialog">
+    <strong data-t="physicalOrder">Order a physical seal</strong>
+    <small data-t="physicalOrderComingSoon">Coming soon · Explore options with SYUSIK</small>
+   </button>
+   <p id="saveQuickStatus" role="status" hidden></p>
+  </div>
+ </section>
+</main>
+
+<dialog id="fontDialog" aria-labelledby="fontTitle">
+ <div class="dialog-head">
+  <h2 id="fontTitle" data-t="localFontTitle">Local font</h2>
+  <button id="fontClose" class="quiet" type="button" aria-label="Close">×</button>
+ </div>
+ <section id="fontDetails">
+  <p id="fontSelection" class="selection-label"></p>
+  <label class="field">
+   <span data-t="chooseFont">Choose a static TrueType or OpenType font</span>
+   <input id="fontFile" type="file" accept=".ttf,.ttc,.otf">
+  </label>
+  <p id="fontStatus" class="hint" role="status"></p>
+  <div id="fontActions" hidden>
+   <p id="fontCoverage" class="hint" role="status"></p>
+   <div class="button-row">
+    <button id="fontAll" class="primary" type="button" data-t="fontAll">Apply font to inscription</button>
+   </div>
+  </div>
+  <p id="fontResult" class="hint" role="status"></p>
+ </section>
+</dialog>
+
+<dialog id="aboutDialog" aria-labelledby="aboutTitle">
+ <div class="dialog-head">
+  <h2 id="aboutTitle" data-t="aboutTitle">About &amp; licenses</h2>
+  <button id="aboutClose" class="quiet" type="button" aria-label="Close">×</button>
+ </div>
+ <ul class="license-links">
+  <li><a href="LICENSE-OFL-Sealie.txt" target="_blank" rel="noopener">Sealie v1.4.0 — SIL OFL 1.1</a><br><span class="hint">Copyright 2026 ieb and Sealie contributors.</span></li>
+  <li><a href="LICENSE-AGPL-SealSans.txt" target="_blank" rel="noopener">Seal Sans — AGPL v3.0</a></li>
+  <li><a href="LICENSE-OFL-LXGW-Seal.txt" target="_blank" rel="noopener" data-t="aboutLxgwSeal">LXGW Seal alpha — SIL OFL 1.1</a></li>
+  <li><a href="OFL.txt" target="_blank" rel="noopener" data-t="aboutWenkai">LXGW WenKai v1.530 — SIL OFL 1.1</a></li>
+  <li><a href="https://www.cns11643.gov.tw/downloadList.jsp?ID=2&amp;ID2=20&amp;la=0" target="_blank" rel="noopener" data-t="aboutCns">CNS Shuowen EBAS</a></li>
+  <li><a href="https://www.unicode.org/Public/18.0.0/ucd/SealSources.txt" target="_blank" rel="noopener">Unicode 18.0.0 SealSources</a> (<a href="UNICODE-LICENSE-V3.txt" target="_blank" rel="noopener" data-t="aboutUnicodeLicense">Unicode License V3</a>)</li>
+ </ul>
+</dialog>
+
+<dialog id="matchDialog" aria-labelledby="matchTitle">
+ <div class="dialog-head">
+  <h2 id="matchTitle" data-t="matchTitle">Keep your character edits</h2>
+  <button id="matchClose" class="quiet" type="button" aria-label="Close">×</button>
+ </div>
+ <p data-t="matchHint">Confirm how existing edited characters carry over into the new inscription.</p>
+ <div id="matchCards" class="match-grid"></div>
+ <p id="matchRemoved" class="warning" hidden></p>
+ <details>
+  <summary data-t="manual">Adjust individual matches</summary>
+  <div id="matchChoices"></div>
+  <button id="matchReset" class="quiet" type="button" data-t="resetSuggestion">Reset suggestion</button>
+ </details>
+ <div class="dialog-actions">
+  <button id="matchCancel" type="button" class="quiet" data-t="cancel">Cancel</button>
+  <button id="matchApply" type="button" class="primary" data-t="applyMatches">Apply</button>
+ </div>
+</dialog>
+
+<dialog id="sourceDialog" aria-labelledby="sourceTitle">
+ <div class="dialog-head">
+  <h2 id="sourceTitle" data-t="details">Form details</h2>
+  <button id="sourceClose" class="quiet" type="button" aria-label="Close">×</button>
+ </div>
+ <div id="sourceBody"></div>
+</dialog>
+
+<dialog id="exportDialog" aria-labelledby="exportTitle">
+ <div class="dialog-head">
+  <h2 id="exportTitle" data-t="export">Export SVG</h2>
+  <button id="exportClose" class="quiet" type="button" aria-label="Close">×</button>
+ </div>
+ <div id="exportBody"></div>
+ <button id="artExport" class="primary" type="button" disabled data-t="saveArt">Download layered SVG</button>
+ <p id="exportMessage" class="hint" role="status"></p>
+</dialog>
+
+<dialog id="physicalOrderDialog" aria-labelledby="physicalOrderTitle" aria-describedby="physicalOrderIntro">
+ <div class="dialog-head">
+  <h2 id="physicalOrderTitle" data-t="physicalOrder">Order a physical seal</h2>
+  <button id="physicalOrderClose" class="quiet" type="button" aria-label="Close">×</button>
+ </div>
+ <p id="physicalOrderIntro" class="physical-order-intro" data-t="physicalOrderIntro">Ordering is not available yet. Explore three proposed ways to turn your design into a physical seal with SYUSIK.</p>
+ <div class="physical-order-choices" role="group" aria-labelledby="physicalOrderTitle">
+  <button type="button" data-physical-choice="artist" aria-pressed="false"><strong data-t="physicalArtist">Talk directly with a SYUSIK artist</strong><span data-t="physicalArtistHint">Discuss your design, stone and carving preferences.</span></button>
+  <button type="button" data-physical-choice="stock" aria-pressed="false"><strong data-t="physicalStock">Match to a SYUSIK in-stock stone</strong><span data-t="physicalStockHint">Explore stones suited to the style and shape of your seal.</span></button>
+  <button type="button" data-physical-choice="custom" aria-pressed="false"><strong data-t="physicalCustom">Custom-made stone</strong><span data-t="physicalCustomHint">Explore a stone made to your design’s proportions and preferences.</span></button>
+ </div>
+ <p id="physicalOrderStatus" class="physical-order-status" role="status" aria-live="polite" data-t="physicalOrderPrivacy">No orders, messages or design files are sent.</p>
+ <div class="dialog-actions"><button id="physicalOrderDone" type="button" class="quiet" data-t="done">Done</button></div>
+</dialog>
+
+<dialog id="newSealDialog" aria-labelledby="newSealTitle">
+ <h2 id="newSealTitle" data-t="newSeal">New seal</h2>
+ <p data-t="newUnsaved">You have unsaved work. Save your design before starting a new seal, or discard the changes. Undo can recover the previous design during this session.</p>
+ <p id="newStatus" class="hint" role="status"></p>
+ <div class="button-row">
+  <button id="newSave" type="button" class="primary" data-t="saveAndNew">Save and start new</button>
+  <button id="newDiscard" type="button" class="quiet" data-t="discardAndNew">Discard and start new</button>
+  <button id="newCancel" type="button" class="quiet" data-t="cancel">Cancel</button>
+ </div>
+</dialog>
+<dialog id="customDialog" aria-labelledby="customTitle">
+ <div class="dialog-head">
+  <h2 id="customTitle" data-t="uploadCustom">Upload custom…</h2>
+  <button id="customClose" class="quiet" type="button" aria-label="Close">×</button>
+ </div>
+ <p class="hint" data-t="customHint">Choose a local SVG or a clear photo, scan or drawing of a single closed outline. Only the outside edge becomes the seal face. Files stay on this device.</p>
+ <label class="field"><span data-t="customFileLabel">Outline file</span><input id="customFile" type="file" accept=".svg,.png,.jpg,.jpeg,.webp,image/svg+xml,image/png,image/jpeg,image/webp"></label>
+ <div id="customComparison" class="outline-comparison" hidden>
+  <div><h3 data-t="customOriginal">Original</h3><canvas id="customOriginal" role="img" aria-label="Original"></canvas></div>
+  <div><h3 data-t="customResult">Face outline</h3><svg id="customPreview" viewBox="0 0 100 100" role="img" aria-label="Face outline"><path fill="#a6302712" stroke="#a63027" stroke-width="1.6" stroke-linejoin="round"/></svg></div>
+ </div>
+ <label id="customThresholdRow" class="field" hidden><span id="customThresholdLabel" data-t="customThreshold">Detection threshold</span><input id="customThreshold" type="range" min="15" max="200" value="65" step="5" aria-labelledby="customThresholdLabel" aria-describedby="customThresholdHelp"><small id="customThresholdHelp" class="hint" data-t="customThresholdHelp">Higher values exclude faint or translucent pixels.</small></label>
+ <p id="customStatus" class="hint" role="status" aria-live="polite"></p>
+ <div class="dialog-actions"><button id="customApply" class="primary" type="button" disabled data-t="customApply">Use outline</button></div>
+</dialog>
+<dialog id="designDialog" aria-labelledby="designTitle">
+ <div class="dialog-head">
+  <h2 id="designTitle" data-t="designTitle">Save or open a design file</h2>
+  <button id="designClose" class="quiet" type="button" aria-label="Close">×</button>
+ </div>
+ <p class="hint" data-t="designExplain">Saves your editable seal settings locally (.sealcraft.json). Bundled fonts restore automatically; custom local fonts must be reselected by matching file.</p>
+ <button id="designSave" class="primary" type="button" data-t="designSave">Save design file</button>
+ <hr>
+ <label class="field">
+  <span data-t="designChoose">Open a saved design (.sealcraft.json)</span>
+  <input type="file" id="designInput" accept=".json,application/json">
+ </label>
+ <p id="designPreview" class="hint"></p>
+ <button id="designApply" class="quiet" type="button" disabled data-t="designApply">Open design</button>
+ <p id="designStatus" class="hint" role="status"></p>
+</dialog>
+<dialog id="libraryDialog">
+ <div class="dialog-head"><h2 data-t="library">Library</h2><button id="libraryClose" class="quiet" type="button" data-t="done">Done</button></div>
+ <div class="segmented"><button id="libraryForms" type="button" data-t="sourceForms">Source forms</button><button id="libraryImpressions" type="button" data-t="impressions">Seal impressions</button></div>
+ <form id="librarySearch"><label class="field"><span data-t="libraryQuery">Character or inscription</span><input id="libraryReading" maxlength="12"></label><button class="primary" data-t="search">Search</button></form>
+ <p id="libraryTarget" class="hint"></p><p id="libraryStatus" role="status" class="hint"></p>
+ <p class="hint" data-t="compareForms">Original / Vector</p>
+ <div id="libraryResults" class="historical-grid" role="region" tabindex="0" aria-label="Source results"><div id="librarySentinel" class="catalog-sentinel" aria-hidden="true"></div></div>
+ <div class="button-row catalog-actions"><button id="libraryMore" type="button" class="quiet" aria-controls="libraryResults" aria-disabled="true">Load more</button></div>
+</dialog>
+<dialog id="nameDialog" aria-labelledby="nameTitle">
+ <div class="dialog-head"><h2 id="nameTitle" data-t="phoneticName">Translate to Chinese</h2><button id="nameClose" class="quiet" type="button" data-t="done">Done</button></div>
+ <p data-t="nameHint"></p>
+ <form id="nameForm">
+  <label class="field"><span data-t="spokenName">English name or phrase</span><input id="spokenName" maxlength="100" autocomplete="off" required></label>
+  <p class="hint" id="translationPrivacy" data-t="translationPrivacy"></p>
+  <div class="button-row"><button id="generateName" class="primary" type="submit" aria-describedby="translationPrivacy" data-t="generateName" disabled>Translate</button></div>
+ </form>
+ <p class="warning" id="nameStatus" role="status"></p>
+ <form id="nameResult" hidden>
+  <label class="field"><span data-t="translatedText">Chinese translation</span><input id="translatedText" maxlength="500" autocomplete="off" required></label>
+  <p class="hint" data-t="translationReview"></p>
+  <div class="dialog-actions"><button id="useName" class="primary" type="submit" data-t="useName">Use in seal</button></div>
+ </form>
+</dialog>
+</body>
+</html>

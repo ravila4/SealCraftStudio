@@ -1,0 +1,21 @@
+'use strict';
+const assert=require('node:assert/strict'),crypto=require('node:crypto');
+const F=require('../web/font-route'),D=require('../web/design-file'),C=require('../web/creator');
+require('../web/font-manifest');
+const chunks=[];
+globalThis.__sealLibOfflineFontChunk=chunk=>chunks.push(Buffer.from(chunk,'base64'));
+require('../web/cns-payload');
+delete globalThis.__sealLibOfflineFontChunk;
+const m=globalThis.SealCraftCnsManifest,bytes=Buffer.concat(chunks);
+assert.equal(chunks.length,m.chunkCount);
+assert.equal(bytes.length,m.byteLength);
+assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),F.BUNDLED_HASHES.cns);
+const font=F.load(bytes,{name:m.filename,size:bytes.length,sha256:m.sha256,bundledDefault:true}),G=[];
+assert.equal(font.bundledKey,'cns');
+for(const ch of '王安福壽龍樂吉祥')assert(F.buildExact(font,ch,G).ok,ch);
+for(const ch of ['丫','倘','𤣩','\u{3d068}'])assert.equal(F.buildExact(font,ch,G).ok,false,ch);
+const s=C.create(G,'王安');for(const p of s.positions){s.active=p.id;C.choose(s,G,F.buildExact(font,p.char,G).glyph.id)}
+const svg=C.artworkSVG(s,G,false,'Unicode notice');
+assert(svg.includes('CNS Shuowen')&&svg.includes('no embedded license notice')&&svg.includes('cns11643.gov.tw/downloadList.jsp'));
+const re=D.decode(D.encode(s,G));assert.equal(D.restoreFont(re,font,G).pending,0);
+assert.equal(C.artworkSVG(re,G,false,'Unicode notice'),svg);
