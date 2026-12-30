@@ -17,4 +17,4 @@ RUN useradd --uid 10001 --user-group --create-home studio
 USER 10001:10001
 
 WORKDIR /app/app
-CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:${PORT:-8080} --workers 2 --threads 2 --preload 'railway_app:create_application()'"]
+CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:${PORT:-8080} --workers 1 --threads 2 --preload 'railway_app:create_application()'"]

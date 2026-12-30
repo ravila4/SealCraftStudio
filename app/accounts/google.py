@@ -1,4 +1,4 @@
-"""Google's authorization-code flow for the loopback launcher."""
+"""Google's authorization-code flow for the Studio."""
 
 import time
 from secrets import token_urlsafe
@@ -31,7 +31,7 @@ GOOGLE_KEYS = "https://www.googleapis.com/oauth2/v3/certs"
 
 def enabled():
     return bool(
-        settings.LOCAL_LOGIN
+        (settings.LOCAL_LOGIN or settings.HOSTED_TEST)
         and settings.GOOGLE_ACCEPTANCE
         and settings.GOOGLE_CLIENT_ID
         and settings.GOOGLE_SECRET

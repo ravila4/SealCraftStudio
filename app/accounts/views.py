@@ -140,6 +140,8 @@ def send_code(request):
             status=429 if form.has_error("email", "too_many_login_attempts") else 400,
         )
     email = form.cleaned_data["email"].lower()
+    if settings.HOSTED_TEST and email != settings.TEST_EMAIL:
+        return JsonResponse({}, status=403)
     # Commit revocation before SMTP, which can block or fail. A later resend,
     # Google attempt or logout must take precedence over late delivery.
     attempt = reserve_delivery(request)

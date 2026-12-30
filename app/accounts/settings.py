@@ -4,7 +4,7 @@ Before enabling production providers, configure HTTPS, trusted proxy and client 
 handling, shared rate limits, and a persistent signing secret. Mount persistent
 storage before applying the database schema and test backup and restore.
 
-Only the loopback launcher supports provider acceptance tests. Cross-origin navigation
+The hosted test uses an isolated Railway service. Cross-origin navigation
 can sever the popup handle, so the editor checks server state for completion.
 Test consent, cancellation, and provider exchange before considering release.
 """
@@ -14,20 +14,29 @@ import secrets
 from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
+from django.core.validators import validate_email
 
 ROOT = Path(__file__).resolve().parents[2]
 LOCAL_LOGIN = os.environ.get("SEALCRAFT_LOCAL_LOGIN") == "1"
 mode = os.environ.get("SEALCRAFT_LOGIN_MODE", "disabled")
-GOOGLE_ACCEPTANCE = mode in ("google-acceptance", "combined-acceptance")
-EMAIL_ENABLED = mode in ("email-acceptance", "combined-acceptance")
+HOSTED_TEST = mode == "hosted-test" and not LOCAL_LOGIN
+GOOGLE_ACCEPTANCE = HOSTED_TEST or mode in ("google-acceptance", "combined-acceptance")
+EMAIL_ENABLED = HOSTED_TEST or mode in ("email-acceptance", "combined-acceptance")
 databases = {
     "disabled": "unconfigured.sqlite",
     "google-acceptance": "google-acceptance.sqlite",
     "email-acceptance": "email-acceptance.sqlite",
     "combined-acceptance": "combined-acceptance.sqlite",
 }
-if mode not in databases or (mode != "disabled" and not LOCAL_LOGIN):
+if not HOSTED_TEST and (
+    mode not in databases or (mode != "disabled" and not LOCAL_LOGIN)
+):
     raise ImproperlyConfigured("Invalid local sign-in mode.")
+
+TEST_EMAIL = ""
+if HOSTED_TEST:
+    TEST_EMAIL = os.environ["SEALCRAFT_TEST_EMAIL"].strip().lower()
+    validate_email(TEST_EMAIL)
 
 GOOGLE_CLIENT_ID = ""
 GOOGLE_SECRET = ""
@@ -89,7 +98,9 @@ if LOCAL_LOGIN:
     }.get(mode, "sealcraft")
 else:
     DB_PATH = Path(os.environ["SEALCRAFT_ACCOUNT_DB"])
-    SECRET_KEY = os.environ["SEALCRAFT_SECRET_KEY"]
+    SECRET_KEY = os.environ.pop("SEALCRAFT_SECRET_KEY")
+    if not SECRET_KEY.strip():
+        raise ImproperlyConfigured("A persistent signing secret is required.")
     ALLOWED_HOSTS = [os.environ["SEALCRAFT_HOST"]]
 DATABASES = {
     "default": {

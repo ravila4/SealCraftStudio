@@ -104,3 +104,91 @@ def test_startup_rejects_unverified_release(tmp_path, monkeypatch):
     monkeypatch.setattr(railway_app.library, "DATA_ROOT", root)
     with pytest.raises(OSError):
         railway_app.create_application()
+
+
+def test_hosted_login_uses_persistent_database_and_https(tmp_path):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    env = {
+        **os.environ,
+        "DJANGO_SETTINGS_MODULE": "accounts.settings",
+        "SEALCRAFT_LOCAL_LOGIN": "0",
+        "SEALCRAFT_LOGIN_MODE": "hosted-test",
+        "SEALCRAFT_HOST": "studio.example.org",
+        "RAILWAY_VOLUME_MOUNT_PATH": str(tmp_path),
+        "SEALCRAFT_ACCOUNT_DB": str(tmp_path / "accounts.sqlite"),
+        "SEALCRAFT_SECRET_KEY": "fixture-only",
+        "SEALCRAFT_GOOGLE_ID": "fixture-id",
+        "SEALCRAFT_GOOGLE_SECRET": "fixture-only",
+        "SEALCRAFT_SMTP_HOST": "smtp.example.org",
+        "SEALCRAFT_SMTP_PORT": "465",
+        "SEALCRAFT_SMTP_SECURITY": "implicit-tls",
+        "SEALCRAFT_SMTP_USER": "fixture-user",
+        "SEALCRAFT_SMTP_PASSWORD": "fixture-only",
+        "SEALCRAFT_SENDER": "signin@example.org",
+        "SEALCRAFT_TEST_EMAIL": "tester@example.org",
+    }
+    env.pop("SEALCRAFT_DATA_ROOT", None)
+    env.pop("SEALLIB_DATA_ROOT", None)
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+from io import BytesIO
+from http.cookies import SimpleCookie
+from urllib.parse import parse_qs, urlencode, urlsplit
+from pathlib import Path
+from wsgiref.util import setup_testing_defaults
+import json
+import os
+from railway_app import create_application
+
+app = create_application()
+def get(path, secure=True, **overrides):
+    env = {}
+    setup_testing_defaults(env)
+    env.update(PATH_INFO=path, HTTP_HOST='studio.example.org')
+    if secure:
+        env.update(HTTP_X_FORWARDED_PROTO='https', HTTP_X_REAL_IP='192.0.2.1')
+    env.update(overrides)
+    result = []
+    body = b''.join(app(env, lambda status, headers: result.append((status, headers))))
+    return *result[0], body
+
+assert get('/auth/session', False)[0].startswith('403 ')
+status, headers, body = get('/auth/session')
+assert status == '200 OK', status
+assert json.loads(body)['providers'] == {'email': True, 'google': True}
+assert any(key.lower() == 'set-cookie' and 'Secure' in value for key, value in headers)
+assert get('/seals/')[0].startswith('401 ')
+assert Path(os.environ['SEALCRAFT_ACCOUNT_DB']).is_file()
+cookies = SimpleCookie()
+for key, value in headers:
+    if key.lower() == 'set-cookie':
+        cookies.load(value)
+cookie_header = '; '.join(f'{key}={value.value}' for key, value in cookies.items())
+def post(path, form, origin='https://studio.example.org'):
+    body = urlencode(form).encode()
+    return get(path, REQUEST_METHOD='POST', HTTP_ORIGIN=origin,
+               HTTP_COOKIE=cookie_header, CONTENT_LENGTH=str(len(body)),
+               CONTENT_TYPE='application/x-www-form-urlencoded',
+               **{'wsgi.input': BytesIO(body)})
+csrf = json.loads(body)['csrf']
+assert post('/auth/google', {'csrfmiddlewaretoken': csrf}, 'https://other.example')[0].startswith('403 ')
+status, _, body = post('/auth/google', {'csrfmiddlewaretoken': csrf})
+assert status == '200 OK', status
+assert parse_qs(urlsplit(json.loads(body)['url']).query)['redirect_uri'] == [
+    'https://studio.example.org/auth/google/callback'
+]
+assert post('/auth/email', {'csrfmiddlewaretoken': csrf, 'email': 'other@example.org'})[0].startswith('403 ')
+""",
+        ],
+        env=env,
+        cwd=Path(__file__).resolve().parents[1],
+        check=True,
+        timeout=15,
+    )

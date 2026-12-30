@@ -2,6 +2,7 @@
 
 from email.message import Message
 from http import HTTPStatus
+from ipaddress import ip_address
 import os
 from pathlib import Path
 import re
@@ -44,14 +45,38 @@ def create_application():
     if not re.fullmatch(r"[a-zA-Z0-9.-]+", host) or host == "healthcheck.railway.app":
         raise ValueError("SEALCRAFT_HOST must be the public hostname")
     volume = Path(os.environ["RAILWAY_VOLUME_MOUNT_PATH"]).resolve()
-    root = Path(os.environ["SEALCRAFT_DATA_ROOT"]).resolve()
-    if (
-        not volume.is_dir()
-        or not root.is_relative_to(volume)
-        or root != library.DATA_ROOT
-    ):
-        raise ValueError("Library must be configured on the Railway volume")
-    verify(root)
+    hosted_test = os.environ.get("SEALCRAFT_LOGIN_MODE") == "hosted-test"
+    data_root = os.environ.get("SEALCRAFT_DATA_ROOT")
+    if data_root or not hosted_test:
+        root = Path(os.environ["SEALCRAFT_DATA_ROOT"]).resolve()
+        if (
+            not volume.is_dir()
+            or not root.is_relative_to(volume)
+            or root != library.DATA_ROOT
+        ):
+            raise ValueError("Library must be configured on the Railway volume")
+        verify(root)
+
+    if hosted_test:
+        from django.core.management import call_command
+        from django.core.wsgi import get_wsgi_application
+
+        database = Path(os.environ["SEALCRAFT_ACCOUNT_DB"])
+        if (
+            os.environ.get("SEALCRAFT_LOCAL_LOGIN") == "1"
+            or not database.is_absolute()
+            or database.is_symlink()
+            or not database.resolve().is_relative_to(volume)
+            or not database.parent.is_dir()
+            or (data_root and database.resolve().is_relative_to(library.DATA_ROOT))
+        ):
+            raise ValueError("Hosted accounts require a database on the Railway volume")
+        if not data_root and library.DATA_ROOT.exists():
+            raise ValueError("Configure a verified Library release explicitly")
+        os.environ["DJANGO_SETTINGS_MODULE"] = "accounts.settings"
+        os.umask(0o077)
+        accounts = get_wsgi_application()
+        call_command("migrate", interactive=False, verbosity=0)
 
     def application(environ, start_response):
         request = Request(environ, start_response)
@@ -65,6 +90,28 @@ def create_application():
             request.json({"status": "ok"})
         elif requested_host != host:
             request.json({"error": "Host required"}, 403)
+        elif hosted_test and environ["PATH_INFO"].startswith(("/auth/", "/seals/")):
+            # Only expose this service through Railway's HTTP edge, which replaces
+            # these headers. Private peers and TCP proxies bypass that boundary.
+            try:
+                client_ip = str(ip_address(environ.get("HTTP_X_REAL_IP", "")))
+            except ValueError:
+                client_ip = ""
+            if environ.get("HTTP_X_FORWARDED_PROTO") != "https" or not client_ip:
+                request.json({"error": "Railway HTTPS ingress required"}, 403)
+            elif method == "POST" and not re.fullmatch(
+                r"[0-9]{1,8}", environ.get("CONTENT_LENGTH", "")
+            ):
+                request.json({"error": "Content length required"}, 411)
+            elif method == "POST" and int(environ["CONTENT_LENGTH"]) > (
+                6 * 1024 * 1024 if environ["PATH_INFO"].startswith("/seals/") else 8192
+            ):
+                request.json({"error": "Request too large"}, 413)
+            else:
+                return accounts(
+                    {**environ, "wsgi.url_scheme": "https", "REMOTE_ADDR": client_ip},
+                    start_response,
+                )
         elif method == "GET":
             request.get()
         elif method == "POST":
