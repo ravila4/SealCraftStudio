@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import library
 import cff_outline
+import source_credits
 
 WEB = Path(__file__).resolve().parent / "web"
 
@@ -77,6 +78,12 @@ class Studio:
                 self.json(library.select(arg("key"), arg("reading")))
             elif url.path == "/api/media" and arg("kind") in ("crop", "vector", "baseline"):
                 self.reply(*library.media(arg("key"), arg("kind")))
+            elif url.path == "/source-credits":
+                self.reply(source_credits.page(library.DATA_ROOT), "text/html; charset=utf-8")
+            elif url.path in source_credits.DOWNLOADS:
+                self.reply(*source_credits.download(library.DATA_ROOT, url.path))
+            elif url.path == "/codh-provider-ja.txt":
+                self.reply((WEB / "codh-provider-ja.txt").read_bytes(), "text/plain; charset=utf-8")
             else:
                 name = url.path.removeprefix("/") or "index.html"
                 if name != "logo.svg" and not re.fullmatch(r"[A-Za-z0-9_-]+\.(?:html|js|css|txt|json)|sealie-shards/[01][0-9a-f]{2}\.js", name):
