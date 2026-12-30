@@ -16,8 +16,18 @@ node_modules/
 *.sqlite-*
 *.log
 /data/
-/datasets/
-/corpus/
 /generated_images/
 /app/web/source-forms-pilot.*
 /app/web/legacy-source-record.js
+
+# Only source code for the reproducible Library pipeline is tracked.
+/datasets/*
+!/datasets/guxi-huibian-1994/
+/datasets/guxi-huibian-1994/*
+!/datasets/guxi-huibian-1994/catalog_store.py
+!/datasets/guxi-huibian-1994/extract_seals.py
+!/datasets/guxi-huibian-1994/multimodel.py
+/corpus/*
+!/corpus/import_catalog.py
+!/corpus/manage.py
+!/corpus/schema.sql
