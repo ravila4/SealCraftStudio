@@ -47,6 +47,7 @@ async function main() {
 
     await page.goto(pathToFileURL(path.join(__dirname,'../web/index.html')).href);
     await wait(() => page.evaluate(() => typeof s!=='undefined' && s.positions.every(q=>q.glyph)), 'Starter outlines did not load');
+    assert.equal(await page.locator('.brand').evaluate(a=>a.href),page.url());
     assert.match(await trigger.innerText(),/Coming soon/);
     for(const key of ['face','advanced','layout','style','finish']) {
       await tab(key);

@@ -65,6 +65,13 @@ def test_public_host_serves_studio(application):
     assert response["headers"]["X-Content-Type-Options"] == "nosniff"
 
 
+@pytest.mark.parametrize("query", ["", "reading=%E7%8E%8B&tag=a+b&tag=%2B&empty="])
+def test_index_redirects_to_same_origin_root(application, query):
+    response = request(application, "/index.html", QUERY_STRING=query)
+    assert response["status"] == 308
+    assert response["headers"]["Location"] == ("/?" + query if query else "/")
+
+
 def test_healthcheck_host_is_only_allowed_on_healthcheck(application):
     assert request(application, "/healthz", "healthcheck.railway.app")["status"] == 200
     assert request(application, "/", "healthcheck.railway.app")["status"] == 403

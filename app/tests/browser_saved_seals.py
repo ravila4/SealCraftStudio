@@ -59,6 +59,32 @@ def studio(browser, origin, key, width=1280, channel=None):
     return context, page, errors, wait
 
 
+def homepage(browser, origin):
+    context, page, errors, _ = studio(browser, origin, {})
+    root = origin + "/"
+    suffix = "?reading=%E7%8E%8B&tag=a+b&tag=%2B&empty=#workspace"
+    for path in ("", "index.html", "index.html#workspace", "index.html" + suffix, suffix):
+        page.goto("about:blank")
+        expected = root + path.removeprefix("index.html")
+        assert page.goto(root + path).status == 200
+        assert page.url == expected
+        assert page.reload().status == 200
+        assert page.url == expected
+        page.wait_for_selector("#art svg")
+    assert page.locator('link[rel="canonical"]').get_attribute("href") == "https://sealcraft.studio/"
+    assert page.locator(".brand").get_attribute("href") == "/"
+    page.click(".brand")
+    page.wait_for_url(root)
+    assert page.reload().status == 200
+    assert page.url == root
+    assert page.goto(root + "privacy.html").status == 200
+    page.click('a[href="./"]')
+    page.wait_for_url(root)
+    assert page.goto(root + "other/index.html").status == 404
+    assert not errors, errors
+    context.close()
+
+
 def navigation(browser, origin):
     context, page, errors, _ = studio(browser, origin, {}, 320)
     page.wait_for_selector("#accountOpen")
@@ -1102,6 +1128,7 @@ if __name__ == "__main__":
         try:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch()
+                homepage(browser, f"http://127.0.0.1:{server.server_port}")
                 navigation(browser, f"http://127.0.0.1:{server.server_port}")
                 for case in cases:
                     regression(

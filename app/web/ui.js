@@ -1252,7 +1252,9 @@ $('sourceClose').onclick=()=>$('sourceDialog').close();
 
 en.sourceCredits='Library source credits';
 zh.sourceCredits='印譜資料來源與授權';
-if(location.protocol!=='file:'){
+if(location.protocol==='file:'){
+ document.querySelector('.brand').href='./index.html';
+}else{
  const item=document.createElement('li'),link=document.createElement('a');
  link.href='/source-credits';
  link.dataset.t='sourceCredits';
