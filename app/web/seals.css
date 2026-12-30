@@ -1,0 +1,37 @@
+#sealsDialog{width:min(1000px,calc(100vw - 20px));max-width:100%;background:var(--paper);padding:clamp(14px,3vw,32px)}
+#sealsDialog h2,#sealDetailTitle{font:600 1.6rem Georgia,"Songti TC",serif}
+.seal-tools,#sealGrid{display:grid;gap:16px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.seal-tools{grid-template-columns:2.5fr repeat(3,1fr);gap:10px}
+.seal-tools input,.seal-tools select,#sealEdit textarea{width:100%;min-width:0;background:white;border:1px solid var(--line);border-radius:9px;padding:10px;font:inherit;color:inherit}
+.seal-tools label{min-width:0}
+.seal-summary{display:flex;align-items:center;justify-content:space-between;color:var(--muted);margin:16px 0}
+#sealsEmpty,#sealsNoResults{text-align:center;padding:48px 12px;border:1px dashed var(--line);border-radius:14px}
+.saved-card{display:flex;flex-direction:column;text-align:left;overflow-wrap:anywhere;gap:6px;padding:0 16px 16px;background:white;color:var(--muted);border-radius:14px;overflow:hidden}
+.saved-card:hover{border-color:var(--red);box-shadow:var(--shadow)}
+.saved-card strong{font-size:1.1rem;color:var(--ink)}
+.saved-card small{margin-top:auto;padding-top:10px}
+.saved-card .finished{color:#386149}
+.saved-paper,#sealPicture{display:grid;place-items:center;background:radial-gradient(#fffdf9,#f2e9db);height:180px;color:var(--muted)}
+.saved-paper{width:calc(100% + 32px);margin:0 -16px 10px}
+.saved-paper img,#sealPicture img{width:130px;height:130px;object-fit:contain}
+#sealPicture{height:260px;border-radius:12px}
+#sealPicture img{width:200px;height:200px}
+#sealDetail,#sealSave{overflow-wrap:anywhere}
+#sealNames{font-weight:600}
+#sealInfo{color:var(--muted)}
+#sealFeedback,#sealError{color:var(--red)}
+#sealEdit textarea{resize:vertical}
+@media(max-width:850px){
+ .seal-tools{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .seal-tools label:first-child{grid-column:1/-1}
+ #sealGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:520px){
+ #sealGrid{grid-template-columns:1fr}
+ .seal-tools{font-size:14px}
+ .seal-tools select{padding:6px 2px}
+}
+.seal-tools .field,#sealEdit .field{grid-template-columns:minmax(0,1fr);align-content:end;align-items:end;gap:4px}
+#sealEdit input,#sealEdit select{width:100%;min-width:0}
+#sealDetail p{white-space:pre-wrap}
+#sealEdit .field>span,.seal-tools .field>span{color:var(--muted);font-weight:500}

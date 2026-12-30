@@ -99,7 +99,9 @@ DATABASES = {
     }
 }
 ROOT_URLCONF = "accounts.urls"
+DATA_UPLOAD_MAX_MEMORY_SIZE = 6 * 1024 * 1024
 INSTALLED_APPS = [
+    "seals",
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",

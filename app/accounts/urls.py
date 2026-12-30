@@ -2,7 +2,11 @@ from django.urls import path
 
 from . import google, views
 
+from seals.views import designs
+
 urlpatterns = [
+    path("seals/", designs),
+    path("seals/<uuid:pk>", designs),
     path("auth/session", views.session),
     path("auth/email", views.send_code),
     path("auth/verify", views.verify),

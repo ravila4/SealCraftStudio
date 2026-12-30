@@ -67,7 +67,7 @@ const assert=require('node:assert/strict');
   await auth(b,'wait');
   const start=Date.now();
   const debug=await pause(ctx,a);
-  let callback;
+  let callback,expectedPending,recoveryRequest;
   try{
    await b.reload();
    await b.locator('#accountOpen').waitFor({timeout:21000});
@@ -92,6 +92,7 @@ const assert=require('node:assert/strict');
    await b.waitForTimeout(Math.max(0,18500-(Date.now()-start)));
    const before=await cookies('pending');
    assert.equal(before.length,1);
+   expectedPending=before;
    await auth(b,'release');
    const end=Date.now()+3000;
    while(!(await cookies('pending')).some(v=>!before.includes(v))){
@@ -100,9 +101,14 @@ const assert=require('node:assert/strict');
    }
    assert((await cookies('pending')).includes(before[0]),'Late response displaced the challenge cookie');
    console.log('Late headers applied at',Date.now()-start,'ms, newer cookie preserved');
+   // Confirmed logout closes the dialog before the expired lease is recovered.
+   recoveryRequest=a.waitForRequest(origin+'/auth/session');
   }finally{await debug.send('Debugger.resume')}
   await a.locator('#accountDialog').waitFor({state:'hidden'});
-  assert.equal((await cookies('pending')).length,1,'Refresh should discard the idle cookie');
+  const refreshed=await (await recoveryRequest).response();
+  assert.equal(refreshed.status(),200);
+  assert.equal((await refreshed.json()).sealSession,null);
+  assert.deepEqual(await cookies('pending'),expectedPending,'Refresh should retain only the challenge cookie');
   if(callback)await auth(b,callback);
   else{
    await b.fill('#accountCode',code);

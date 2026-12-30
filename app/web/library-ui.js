@@ -167,6 +167,7 @@ function catalogStatus(ctx){
  else message=count+(ctx.next===null?localText('. End of results.','，已載入全部結果。'):localText('. Scroll for more.','，向下捲動載入更多。'));
  if(ctx.skipped)message+=' '+localText(ctx.skipped+' records lacked usable vectors.','有 '+ctx.skipped+' 筆資料無可用向量。');
  if(ctx.selectionError)message+=' '+localText('Could not apply this form. Try again.','無法套用此字形，請重試。');
+ if(invalidPilot)message+=' '+localText('The optional source form pack is invalid and was skipped.','選用的來源字形包無效，已略過。');
  status.textContent=message;
 }
 async function loadCatalog(ctx,manual=false){

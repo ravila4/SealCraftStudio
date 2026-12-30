@@ -22,13 +22,14 @@ class PreviewHandler(Handler, WSGIRequestHandler):
         super().end_headers()
 
     def dispatch(self):
-        if self.path.startswith("/auth/"):
+        if self.path.startswith(("/auth/", "/seals/")):
             if (
                 self.headers.get("Transfer-Encoding")
                 or not self.headers.get("Content-Length", "0").isdigit()
             ):
                 return self.send_error(400)
-            if int(self.headers.get("Content-Length", "0")) > 8192:
+            limit = 6 * 1024 * 1024 if self.path.startswith("/seals/") else 8192
+            if int(self.headers.get("Content-Length", "0")) > limit:
                 return self.send_error(413)
             handler = ServerHandler(
                 self.rfile, self.wfile, sys.stderr, self.get_environ(), multithread=True

@@ -76,6 +76,7 @@ const en={
  designSave:'Save design file',designChoose:'Open a saved design (.sealcraft.json)',designApply:'Open design',
  designSaved:'Design file download started.',designLoaded:'Design opened. Undo returns to your previous seal.',
  designInvalid:'Couldn’t open that design file. Your current seal wasn’t changed.',
+ designNodeEdits:'This design contains node edits that Studio cannot preserve. Your current design is unchanged.',
  designUnbundled:'This saved design uses historical source traces that aren’t available in this studio.',
  designTraceChanged:'The saved historical trace checksum does not match the available original.',
  designTraceEdits:'This saved historical trace has node edits that this version cannot recover losslessly.',
@@ -161,6 +162,7 @@ const zh={
  designSave:'儲存設計檔',designChoose:'開啟設計檔 (.sealcraft.json)',designApply:'開啟設計',
  designSaved:'已開始下載設計檔。',designLoaded:'已開啟設計；可復原至先前的印章。',
  designInvalid:'無法開啟此設計檔；目前印章未變更。',
+ designNodeEdits:'此設計含有工作室無法保留的節點編輯。目前的設計未變更。',
  designUnbundled:'此設計檔使用歷史原圖描線，本版本未內含相符的來源檔案。',
  designTraceChanged:'歷史描線的儲存校驗碼與現有原始描線不符。',
  designTraceEdits:'此歷史描線含有本版本無法無損還原的節點編輯。',
@@ -231,7 +233,17 @@ const tr=k=>(lang==='zh'?zh[k]:en[k])||en[k]||k;
 
 // Session outline registry hydrated instantly from starter-outlines.js (0 MB eager font load!)
 const G=[];
-if(globalThis.SealCraftSourceFormsPilot)SourceForms.importPack(JSON.stringify(globalThis.SealCraftSourceFormsPilot),G);
+const bundledSources=[];
+let invalidPilot=false;
+if(globalThis.SealCraftSourceFormsPilot!==undefined){
+ try{
+  SourceForms.importPack(JSON.stringify(globalThis.SealCraftSourceFormsPilot),bundledSources);
+ }catch(error){
+  if(error.message!=='INVALID_SOURCE_FORM')throw error;
+  invalidPilot=true;
+ }
+}
+G.push(...bundledSources);
 const starterMaps=F.hydrateStarter(globalThis.SealCraftStarterOutlines,G);
 const sealieResolved=new Map(starterMaps.sealie);
 let fullWenkai=null,loadingWenkai=null,fullLxgwSeal=null,loadingLxgwSeal=null,fullCns=null,loadingCns=null,fullSealSans=null,loadingSealSans=null;
@@ -859,9 +871,12 @@ $('undo').onclick=()=>{
  if(s.whole||entry.state.whole){history.pop();s=C.clone(entry.state)}
  else S.undo(s,history);
  gesture=null;statusNote='';
- if(entry.label==='new seal')designBaseline=entry.baseline;
+ if(entry.baseline!==undefined){
+  replaceSources(entry.sources);
+  designBaseline=entry.baseline;savedSeals.restore(entry.seal);
+ }
  render(true);
- if(entry.label==='new seal'&&!s.whole&&entry.draft!==undefined){$('text').value=entry.draft;updateDesignDirty()}
+ if(!s.whole&&entry.draft!==undefined){$('text').value=entry.draft;updateDesignDirty()}
 };
 let customSerial=0,customImage=null,customPoints=null,customMessage='',customTimer=null;
 function showCustomMessage(key){customMessage=key;$('customStatus').textContent=key?tr(key):''}
@@ -1016,8 +1031,6 @@ guide.addEventListener('keydown',e=>{
 });
 
 // Inscription change & repeat-match preservation
-function isPureLatin(text){return /\p{Script=Latin}/u.test(text)&&/^[\p{Script=Latin}\p{M}0-9\s.,'’\-]+$/u.test(text)}
-
 async function commitInscription(plan,map){
  const serial=++loadSerial;
  try{
@@ -1254,7 +1267,7 @@ function downloadFile(content,type,name){
 
 // Design file Save / Open (auto-restores bundled Sealie & WenKai; exact-file reselect for custom local fonts)
 function designError(err){
- return tr({UNBUNDLED_HISTORICAL_SOURCE:'designUnbundled',SOURCE_TRACE_CHANGED:'designTraceChanged',LEGACY_TRACE_EDITS_UNSUPPORTED:'designTraceEdits',LEGACY_TRACE_LAYOUT_UNSUPPORTED:'designTraceLayout'}[err?.message]||'designInvalid');
+ return tr({UNSUPPORTED_NODE_EDITS:'designNodeEdits',UNBUNDLED_HISTORICAL_SOURCE:'designUnbundled',SOURCE_TRACE_CHANGED:'designTraceChanged',LEGACY_TRACE_EDITS_UNSUPPORTED:'designTraceEdits',LEGACY_TRACE_LAYOUT_UNSUPPORTED:'designTraceLayout'}[err?.message]||'designInvalid');
 }
 const narrowHeader=matchMedia('(max-width:799px)');
 function arrangeHeader(){
@@ -1263,10 +1276,10 @@ function arrangeHeader(){
  if(menu.matches(':popover-open'))menu.hidePopover();
  trigger.hidden=!narrowHeader.matches;
  if(narrowHeader.matches){
-  menu.append($('designOpen'),$('language'),$('aboutOpen'));
+  menu.append($('designOpen'),$('mySeals'),$('language'),$('aboutOpen'));
   if(menu.contains(focused))trigger.focus();
  }else{
-  $('libraryOpen').before($('designOpen'));
+  $('libraryOpen').before($('designOpen'),$('mySeals'));
   $('accountOpen').before($('aboutOpen'),$('language'));
   if(focused===trigger)$('designOpen').focus();
   else if(focused.closest('nav'))focused.focus();
@@ -1302,14 +1315,17 @@ function saveDesign(status){
  try{
   const raw=DesignFile.encode(s,G);
   downloadFile(raw,'application/json','sealcraft-design.sealcraft.json');
-  designBaseline=JSON.stringify(s);updateDesignDirty();
+  if(!savedSeals.current())designBaseline=JSON.stringify(s);
+  updateDesignDirty();
   status.textContent=tr('designSaved');return true;
- }catch(e){status.textContent=tr('designInvalid');return false}
+ }catch(e){status.textContent=designError(e);return false}
 }
 function startNewSeal(){
  loadSerial++;designSerial++;designCandidate=null;
  record('new seal');
- Object.assign(history.at(-1),{baseline:designBaseline,draft:$('text').value});
+ rememberDocument();
+ if(savedSeals.current())replaceSources(bundledSources);
+ savedSeals.restore(null);
  const next=s.next||1;
  s=C.create(G,'王安');s.next=Math.max(s.next,next);
  syncUnpinnedPositions(s);
@@ -1329,7 +1345,10 @@ $('newCancel').onclick=()=>$('newSealDialog').close();
 $('newDiscard').onclick=startNewSeal;
 $('newSave').onclick=()=>{if(saveDesign($('newStatus')))startNewSeal()};
 $('designSave').onclick=()=>saveDesign($('designStatus'));
-$('saveQuick').onclick=()=>saveDesign($('saveQuickStatus'));
+$('saveQuick').onclick=()=>savedSeals.save();
+function rememberDocument(){
+ Object.assign(history.at(-1),{baseline:designBaseline,draft:$('text').value,seal:savedSeals.current(),sources:G.filter(g=>g.sourceRecord)});
+}
 $('designInput').onchange=async()=>{
  const serial=++designSerial,file=$('designInput').files?.[0];
  designCandidate=null;$('designApply').disabled=true;$('designPreview').textContent='';$('designStatus').textContent='';
@@ -1351,11 +1370,22 @@ $('designApply').onclick=async()=>{
  const trial=designCandidate,serial=++designSerial;
  designCandidate=null;$('designApply').disabled=true;
  try{
+  await prepareDesign(trial,G);
+  if(serial!==designSerial||!$('designDialog').open)return;
+  openDocument(trial,null);
+  $('designStatus').textContent=tr('designLoaded');
+  $('designDialog').close();
+ }catch(err){
+  if(serial===designSerial)$('designStatus').textContent=designError(err);
+ }
+};
+
+async function prepareDesign(trial,registry){
   const sealieCps=DesignFile.neededSealieScalars(trial);
   if(sealieCps.length){
    await ensureSealieScalars(sealieCps);
-   if(serial!==designSerial)return;
-   DesignFile.restoreSealieFromShards(trial,getSealieTuple,G,globalThis.SealCraftSealieManifest);
+
+   DesignFile.restoreSealieFromShards(trial,getSealieTuple,registry,globalThis.SealCraftSealieManifest);
    await prepareCharsForStyle('sealie',trial.positions.map(q=>q.char));
   }
   const neededFonts=DesignFile.neededBundledFonts(trial);
@@ -1363,45 +1393,57 @@ $('designApply').onclick=async()=>{
    const needFull=trial.positions.some(q=>q.pendingFont?.bundled&&q.pendingFont.file.sha256===F.BUNDLED_HASHES.wenkai&&!starterMaps.wenkai.has(q.char));
    if(needFull){
     const f=await ensureWenkai();
-    if(serial!==designSerial)return;
-    DesignFile.restoreFont(trial,f,G);
+
+    DesignFile.restoreFont(trial,f,registry);
    }else{
     for(const q of trial.positions){
      const r=q.pendingFont;
      if(r?.bundled&&r.file.sha256===F.BUNDLED_HASHES.wenkai){
-      const hit=C.styleGlyph(G,q.char,'wenkai');
+      const hit=C.styleGlyph(registry,q.char,'wenkai');
       if(hit&&hit.localOutline.codePoint===r.scalar&&hit.provenance.glyphId===r.glyphId){q.glyph=hit.id;q.fontStatus=null;q.fontFailure=null;delete q.pendingFont;}
      }
     }
     if(trial.positions.some(q=>q.pendingFont?.bundled&&q.pendingFont.file.sha256===F.BUNDLED_HASHES.wenkai)){
      const f=await ensureWenkai();
-     if(serial!==designSerial)return;
-     DesignFile.restoreFont(trial,f,G);
+
+     DesignFile.restoreFont(trial,f,registry);
     }
    }
   }
   if(neededFonts.includes('lxgwseal')){
-   const f=await ensureLxgwSeal();if(serial!==designSerial)return;DesignFile.restoreFont(trial,f,G);
+   const f=await ensureLxgwSeal();DesignFile.restoreFont(trial,f,registry);
   }
   if(neededFonts.includes('sealsans')){
-   try{const f=await ensureSealSans(trial.positions.map(q=>q.char),trial.positions.filter(q=>q.pendingFont?.bundledKey==='sealsans').map(q=>q.pendingFont.scalar));if(serial!==designSerial)return;DesignFile.restoreFont(trial,f,G)}catch{if(serial!==designSerial)return}
+   try{const f=await ensureSealSans(trial.positions.map(q=>q.char),trial.positions.filter(q=>q.pendingFont?.bundledKey==='sealsans').map(q=>q.pendingFont.scalar));DesignFile.restoreFont(trial,f,registry)}catch{}
   }
   if(neededFonts.includes('cns')){
-   try{const f=await ensureCns();if(serial!==designSerial)return;DesignFile.restoreFont(trial,f,G)}catch{if(serial!==designSerial)return}
+   try{const f=await ensureCns();DesignFile.restoreFont(trial,f,registry)}catch{}
   }
-  if(serial!==designSerial||!$('designDialog').open)return;
-  LegacySource.restore(trial,G);
-  SourceForms.restoreDesign(trial,G);
+}
+function restoreSources(trial,registry){
+  LegacySource.restore(trial,registry);
+  SourceForms.restoreDesign(trial,registry);
+}
+function replaceSources(sources){
+ for(let i=G.length-1;i>=0;i--)if(G[i].sourceRecord)G.splice(i,1);
+ G.push(...sources);
+ $('sourceCards').replaceChildren();
+}
+function openDocument(trial,seal){
+  // Resolve embedded identities within this document before changing Studio or Undo.
+  const sources=[];
+  restoreSources(trial,sources);
+  // A catalog revision cannot replace the snapshot embedded in a design.
+  sources.unshift(...bundledSources.filter(g=>!sources.some(form=>form.id===g.id)));
   record('open design');
+  rememberDocument();
+  replaceSources(sources);
+  savedSeals.restore(seal);
+  loadSerial++;
   s=trial;gesture=null;drag=null;pending=null;choices={};statusNote='';
   designBaseline=JSON.stringify(s);
   render(true);
-  $('designStatus').textContent=tr('designLoaded');
-  $('designDialog').close();
- }catch(err){
-  if(serial===designSerial)$('designStatus').textContent=designError(err);
- }
-};
+}
 
 // Bilingual toggle
 function setLocale(){
@@ -1417,7 +1459,7 @@ function setLocale(){
 $('language').onclick=()=>{lang=lang==='en'?'zh':'en';setLocale()};
 
 // Dialog focus cycle
-for(const dlgId of ['fontDialog','aboutDialog','matchDialog','sourceDialog','exportDialog','physicalOrderDialog','designDialog','newSealDialog','customDialog','nameDialog','accountDialog']){
+for(const dlgId of ['fontDialog','aboutDialog','matchDialog','sourceDialog','exportDialog','physicalOrderDialog','designDialog','newSealDialog','customDialog','nameDialog','accountDialog','sealsDialog','sealSave','sealDetail']){
  const dialog=$(dlgId);
  dialog.addEventListener('keydown',e=>{
   if(!dialog.open||e.key!=='Tab'||e.ctrlKey||e.metaKey||e.altKey||e.defaultPrevented)return;

@@ -26,6 +26,8 @@
 <script defer src="ui.js"></script>
 <script defer src="form-order.js"></script>
 <script defer src="library-ui.js"></script>
+<link rel="stylesheet" href="seals.css">
+<script defer src="seals.js"></script>
 <script defer src="accounts.js"></script>
 </head>
 <body>
@@ -33,6 +35,7 @@
  <a class="brand" href="./index.html" aria-label="SealCraft"><img class="brand-mark" src="logo.svg" alt="" width="32" height="32"><span>SealCraft</span></a>
  <nav>
   <button id="designOpen" type="button"><span data-t="designFile">Design file</span><span id="dirtyMark" class="dirty-dot" data-t="unsaved" aria-hidden="true" hidden>Unsaved changes</span></button>
+  <button id="mySeals" data-t="mySeals" hidden>My seals</button>
   <button id="libraryOpen" type="button" data-t="library">Library</button>
   <button id="aboutOpen" type="button" data-t="about">About</button>
   <button id="language" type="button">繁體中文</button>
@@ -382,6 +385,40 @@
   <button id="signOut" type="button" data-t="signOut">Sign out</button>
  </div>
  <p id="accountStatus" class="hint" role="status" hidden></p>
+</dialog>
+<dialog id="sealsDialog" aria-labelledby="sealsHeading">
+ <div class="dialog-head"><h2 id="sealsHeading" data-t="mySeals">My seals</h2><button id="sealsClose" class="quiet" data-t="done">Done</button></div>
+ <p id="sealsMessage" role="status"></p>
+ <section id="sealsEmpty" hidden><h3 data-t="firstSeal"></h3><p data-t="firstHint"></p><button id="sealsCreate" class="primary" data-t="newSeal"></button></section>
+ <section id="sealsCollection" hidden>
+  <div class="seal-tools">
+   <label class="field"><span data-t="sealSearch"></span><input id="sealQuery" type="search"></label>
+   <label class="field"><span data-t="sealShape"></span><select id="sealShape"></select></label>
+   <label class="field"><span data-t="sealState"></span><select id="sealFilter"><option value="" data-t="allSeals"></option><option value="draft" data-t="inProgress"></option><option value="finished" data-t="sealFinished"></option></select></label>
+   <label class="field"><span data-t="sealSort"></span><select id="sealSort"><option value="recent" data-t="lastEdit"></option><option value="title" data-t="sealTitle"></option></select></label>
+  </div>
+  <div class="seal-summary"><span id="sealCount" role="status"></span><button id="sealNew" class="quiet" data-t="newSeal"></button></div>
+  <div id="sealsNoResults" hidden><h3 data-t="noSeals"></h3><button id="sealClear" data-t="clearSeals"></button></div>
+  <div id="sealGrid"></div>
+ </section>
+</dialog>
+<dialog id="sealDetail" aria-labelledby="sealDetailTitle">
+ <div class="dialog-head"><h2 id="sealDetailTitle"></h2><button id="sealBack" class="quiet" data-t="done"></button></div>
+ <div id="sealPicture"></div><p id="sealNames"></p><p id="sealNotes"></p><p id="sealInfo"></p><p id="sealDimensions"></p>
+ <p id="sealError" role="status"></p>
+ <button id="sealOpen" class="primary" data-t="openStudio"></button>
+</dialog>
+<dialog id="sealSave" aria-labelledby="sealHeading">
+ <div class="dialog-head"><h2 id="sealHeading" data-t="saveMine"></h2><button id="sealCancel" class="quiet" data-t="cancel"></button></div>
+ <form id="sealEdit">
+  <label class="field"><span data-t="sealTitle"></span><input name="title" maxlength="120" required></label>
+  <label class="field"><span data-t="englishName"></span><input name="englishName" maxlength="120"></label>
+  <label class="field"><span data-t="chineseName"></span><input name="chineseName" maxlength="120"></label>
+  <label class="field"><span data-t="description"></span><textarea name="description" maxlength="2000" rows="3"></textarea></label>
+  <label class="field"><span data-t="sealState"></span><select name="status"><option value="draft" data-t="inProgress"></option><option value="finished" data-t="sealFinished"></option></select></label>
+  <p id="sealFeedback" role="status"></p>
+  <div class="button-row"><button id="sealSubmit" class="primary" data-t="saveMine"></button><button id="sealCopy" data-t="saveCopy"></button></div>
+ </form>
 </dialog>
 <dialog id="designDialog" aria-labelledby="designTitle">
  <div class="dialog-head">

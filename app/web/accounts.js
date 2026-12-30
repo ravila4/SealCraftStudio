@@ -35,7 +35,10 @@
   googleStopped:'未完成 Google 登入。',waitingGoogle:'請在 Google 視窗繼續操作。',unavailable:'目前無法登入。你仍可編輯設計並儲存到這台裝置。',
  });
  const dialog=$('accountDialog'),trigger=$('accountOpen');
- const changes=typeof BroadcastChannel==='function'?new BroadcastChannel('sealcraft-auth'):null;
+ let changes;
+ try{
+  if(typeof BroadcastChannel==='function')changes=new BroadcastChannel('sealcraft-auth');
+ }catch{} // Restricted contexts still refresh on visibility changes.
  let session,serial=0,busy=false,popup=null,remaining=3,challenge;
  function status(key){
   $('accountStatus').hidden=!key;
@@ -132,7 +135,15 @@
   const load=()=>request('session');
   return navigator.locks?.request?navigator.locks.request('sealcraft-session',load):withSessionLease(load);
  }
+ function clearSignedInSession(){
+  serial++;
+  session={providers:session.providers};
+  savedSeals.session(session);
+  display();
+  dialog.close();
+ }
  async function request(action,data){
+  const started=session?.sealSession;
   // Read the current CSRF token before starting a provider. Never replay
   // a rejected submission after another tab may have started a new one.
   if(action==='email'||action==='google'){
@@ -147,6 +158,13 @@
    const details=await r.json().catch(()=>({}));
    throw Object.assign(new Error(),{status:r.status,remaining:details.remaining});
   }
+  if(action==='logout'){
+   // The shared credential can change while this tab displays an older account.
+   const ended=r.headers.get('X-Seal-Session');
+   if(started===session?.sealSession||ended===session?.sealSession)clearSignedInSession();
+   if(ended)changes?.postMessage({signedOut:ended});
+   return;
+  }
   return r.json();
  }
  async function refresh(announce=false,keepOpen=false){
@@ -154,8 +172,10 @@
   try{
    const next=await loadSession();
    if(id!==serial||!next.csrf)return;
-   const changed=session&&session.email!==next.email;
+   const previous=session?.sealSession;
+   const changed=session&&(session.email!==next.email||previous!==next.sealSession);
    session=next;
+   savedSeals.session(next);
    if(popup?.retry&&session.email){
     popup=null;
     lock(false);
@@ -166,7 +186,9 @@
    trigger.hidden=false;
    if(changed&&dialog.open&&!keepOpen)dialog.close();
    else if(changed&&dialog.open&&session.email)$('signOut').focus();
-   if(changed&&announce===true)changes?.postMessage('changed');
+   // A lost logout response can leave this refresh as the only confirmation.
+   if(previous&&next.sealSession===null)changes?.postMessage({signedOut:previous});
+   else if(changed&&announce===true)changes?.postMessage('changed');
    return true;
   }catch(error){
    if(id!==serial)return;
@@ -200,7 +222,7 @@
     $('accountCode').select();
    }else{
     status('accountFailure');
-    await refresh();
+    await refresh(action==='logout');
    }
   }
  }
@@ -259,7 +281,7 @@
   submit('verify',{challenge,email:$('codeAddress').textContent,code:$('accountCode').value},()=>refresh(true));
  };
  $('accountBack').onclick=()=>{status();display();$('accountEmail').focus()};
- $('signOut').onclick=()=>submit('logout',{},()=>refresh(true));
+ $('signOut').onclick=()=>savedSeals.allowSignOut()&&submit('logout',{},()=>refresh(true));
  // A cross-origin consent page can sever the window handle. Only the
  // server knows whether this particular attempt is still pending.
  async function stopGoogle(flow,cancel=false,message='googleStopped'){
@@ -348,7 +370,16 @@
  function sync(){
   if(popup?.retry||(!busy&&!popup))refresh();
  }
- if(changes)changes.onmessage=sync;
+ savedSeals.onUnauthorized=token=>{
+  if(!token||token!==session?.sealSession)return;
+  clearSignedInSession();
+  changes?.postMessage({signedOut:token});
+  sync();
+ };
+ if(changes)changes.onmessage=({data})=>{
+  if(data?.signedOut&&data.signedOut===session?.sealSession)clearSignedInSession();
+  sync();
+ };
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
  for(const node of dialog.querySelectorAll('[data-t]'))node.textContent=tr(node.dataset.t);
  refresh();

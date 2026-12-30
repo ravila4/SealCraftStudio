@@ -77,6 +77,7 @@ function encode(s,gs){
  state.fitVersion=s.fitVersion||'affine1';
  state.preset=s.preset||'custom';
  state.positions=s.positions.map(p=>{
+  ok(!p.nodes&&!Object.keys(p.variantNodes??{}).length,'UNSUPPORTED_NODE_EDITS');
   const g=gs.find(x=>x.id===p.glyph&&x.character===p.char);
   const form=p.legacyRef?L.validate(p.legacyRef,p.char,p.variant):p.sourceForm?{kind:'source-svg',record:A.glyph(p.sourceForm).sourceRecord}:p.pendingFont?validateRef(p.pendingFont):g?.sourceRecord?{kind:'source-svg',record:g.sourceRecord}:g?.localOutline?fontRef(g):null;
   ok(!p.glyph||g,'UNKNOWN_FORM');
@@ -151,7 +152,8 @@ function decode(raw){
   if(v.stretchUnlocked!==undefined)ok(typeof v.stretchUnlocked==='boolean');
   if(v.sealieCp!==undefined)ok(integer(v.sealieCp,0x3d000,0x3fcff),'INVALID_SEALIE_SCALAR');
   const p={id:v.id,char:v.char,autoForm:v.autoForm,variant:v.variant,polarity:v.polarity,...Object.fromEntries(Object.keys(posRanges).filter(k=>v[k]!=null).map(k=>[k,v[k]])),...(v.sealieCp!=null?{sealieCp:v.sealieCp}:{}),...(v.stretchUnlocked!==undefined?{stretchUnlocked:v.stretchUnlocked}:{}),glyph:null,nodes:null,variantNodes:{},fontStatus:null,fontFailure:null};
-  keys(v.edits||{},variants);
+  const edits=keys(v.edits??{},variants);
+  ok(!Object.keys(edits).length,'UNSUPPORTED_NODE_EDITS');
   if(v.form!==null){
    ok(obj(v.form));
    if(v.form.kind==='source'){

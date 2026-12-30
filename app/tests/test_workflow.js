@@ -157,3 +157,14 @@ for(const shape of ['circle','oval','gourd']){
   delete q.positions[0].stretchX;delete q.positions[0].stretchY;
  }
 }
+
+for(const variant of ['soft','balanced','strict']){
+ const raw=JSON.parse(D.encode(prior,G));
+ raw.state.positions[0].edits[variant]=[[[1,2],[3,4]]];
+ assert.throws(()=>D.decode(JSON.stringify(raw)),/UNSUPPORTED_NODE_EDITS/);
+}
+for(const edits of [{nodes:[[1,2]]},{variantNodes:{balanced:[[1,2]]}}]){
+ const edited=C.clone(prior);
+ Object.assign(edited.positions[0],edits);
+ assert.throws(()=>D.encode(edited,G),/UNSUPPORTED_NODE_EDITS/);
+}

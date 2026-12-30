@@ -19,6 +19,8 @@ from django.utils import timezone
 from django.utils.translation import get_language_from_request
 from django.views.decorators.http import require_GET, require_POST
 
+from seals.views import seal_session
+
 from . import google
 from .guard import bootstrap, complete_login
 
@@ -68,6 +70,7 @@ def session(request):
         {
             "email": request.user.email if request.user.is_authenticated else None,
             "csrf": get_token(request),
+            "sealSession": seal_session(request),
             "providers": {"google": google.enabled(), "email": email_enabled()},
         }
     )
@@ -213,6 +216,7 @@ def verify(request):
 
 @require_POST
 def sign_out(request):
+    ended = seal_session(request) if request.signed_session else None
     if request.signed_session:
         # Revoke every anonymous session bound to this browser, including
         # challenges started while the login response was still in flight.
@@ -222,4 +226,7 @@ def sign_out(request):
         request.browser["active"] = None
         request.browser.save()
     logout(request)
-    return JsonResponse({})
+    response = JsonResponse({})
+    if ended:
+        response["X-Seal-Session"] = ended
+    return response
