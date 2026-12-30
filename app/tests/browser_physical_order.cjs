@@ -273,6 +273,19 @@ async function main() {
     page.setDefaultTimeout(3500);
     for(const chinese of [false,true]){
       if(chinese)await click('language');
+      await tab('face');
+      await page.locator('#shapeDetails summary').press('Enter');
+      await el('moveCharacters').press('Enter');
+      await el('guide').waitFor();
+      await page.setViewportSize({width:375,height:667});
+      await el('panelClose').waitFor();
+      assert(await page.evaluate(()=>$('localTransforms').open&&document.activeElement.matches('#guide path')));
+      await page.keyboard.press('Escape');
+      await el('editor').waitFor({state:'hidden'});
+      await tab('face');
+      assert(await page.evaluate(()=>$('shapeDetails').open));
+      await page.locator('#shapeDetails summary').press('Enter');
+      await page.keyboard.press('Escape');
       for(const [width,height] of [[320,320],[320,568],[375,667],[568,320],[844,390],[800,501],[800,600],[959,720],[1024,480]]){
         await page.setViewportSize({width,height});
         const phone=width<800||height<=500&&width<960;
@@ -288,6 +301,22 @@ async function main() {
           return field.top>=entry.top && field.bottom<=entry.bottom && Boolean(editorFirst)===phone && status.height>0 &&
             (status.bottom<=art.top || status.top>=art.bottom || status.right<=art.left || status.left>=art.right);
         },phone),JSON.stringify({width,height,chinese}));
+        await tab('style');
+        const bold=page.locator('[data-preset="sealie-bold"]');
+        await bold.press('Enter');
+        assert(await bold.evaluate(b=>document.activeElement===b && b.getAttribute('aria-pressed')==='true'));
+        assert.equal(await el('global-weight').inputValue(),'0.36');
+        await el('global-weight').press('ArrowRight');
+        assert.equal(await el('global-weight').inputValue(),'0.37');
+        await focused('global-weight');
+        assert.equal(await page.locator('#stylePresets [aria-pressed=true]').count(),0);
+        assert(await page.evaluate(()=>{
+          const cards=[...$('stylePresets').children];
+          return cards.length===3 && cards.every(c=>c.offsetTop===cards[0].offsetTop && c.scrollWidth<=c.clientWidth)
+            && $('editor').scrollWidth<=$('editor').clientWidth;
+        }),JSON.stringify({width,height,chinese}));
+        await click('undo');
+        await click('undo');
         await el('moveCharacters').press('Enter');
         await el('guide').waitFor();
         await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));

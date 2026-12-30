@@ -111,9 +111,7 @@ button.art:disabled{opacity:1;cursor:default}
 .choice .mini svg{width:100%;height:100%;max-width:104px;display:block}
 .choice strong{font-size:13px;font-weight:650}
 .choice small{font-size:11px;color:var(--muted);line-height:1.2}
-.style-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-.style-grid .choice .mini{height:112px}
-.style-grid .mini svg{max-width:120px}
+.style-grid .choice .mini{height:68px}
 .layout-grid .choice .mini{height:94px}
 .border-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 .border-grid .choice .mini{height:54px}
@@ -215,7 +213,7 @@ dialog::backdrop{background:#17110f66}
  .tabs{padding:6px;gap:3px}
  .panel{padding:14px}
  .choice-grid{gap:7px}
- .style-grid .choice .mini{height:88px}
+ .style-grid .choice .mini{height:52px}
  .layout-grid .choice .mini{height:78px}
  .range-row{grid-template-columns:minmax(84px,1fr) minmax(70px,1fr) 40px;gap:6px}
  .field{grid-template-columns:1fr}
@@ -314,7 +312,7 @@ dialog::backdrop{background:#17110f66}
 .font-families .mini{height:70px}
 .dimensions .button-row{margin-top:8px}
 #individualInk{margin-top:12px}
-.stroke-style-head{margin-top:24px;padding-top:16px;border-top:1px solid var(--line)}
+.stroke-style-head{margin-top:16px}
 
 .workspace-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 .tabs{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) repeat(3,minmax(0,1fr))}

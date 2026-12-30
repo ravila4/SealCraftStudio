@@ -128,7 +128,7 @@ const zh={
  orderGroups:'閱讀分組',orderSequence:'閱讀順序',showOrder:'顯示閱讀順序編號',orderPreview:'印樣閱讀順序編號',
  chooseFinish:'印色與邊框',relief:'朱文',intaglio:'白文',mixed:'朱白相間',
  border:'邊框',singleBorder:'單框',doubleBorder:'雙框',brokenBorder:'斷續框',noneBorder:'無框',
- borderWidth:'邊框粗細',irregular:'邊框質感',wear:'印面磨損',weight:'筆畫加粗',
+ borderWidth:'邊框粗細',irregular:'邊框質感',wear:'印面磨損',weight:'筆畫粗細',
  variation:'換一組紋理',resetFinish:'重設印樣',
  borderLimited:'此彎曲輪廓不支援雙框，保留單框。',
  placement:'位置與印色',editHint:'在印面上拖曳，或使用方向鍵與滑桿。只移動目前字位。',
@@ -184,8 +184,8 @@ const zh={
  close:'關閉',previewPlace:'點選印面上的字即可編輯'
 };
 
-Object.assign(en,{chooseAnotherFont:'Choose another font',chooseStyle:'Stroke style',chooseFinish:'Texture & wear',placement:'Placement',useLookForm:'Reset this form',sealDimensions:'Seal dimensions',widthMm:'Width (mm)',heightMm:'Height (mm)',applyDimensions:'Apply dimensions',clearDimensions:'Clear dimensions',dimensionsHint:'Sets the seal proportions and SVG page size.',fontFamily:'Font for the inscription',fontReplacement:'Choosing a font replaces all forms, including historical choices. Undo restores them.',fontVariants:'Variants for this character',individualInk:'Individual character ink',fontAll:'Apply font to inscription',polarityTitle:'Ink polarity'});
-Object.assign(zh,{chooseAnotherFont:'選擇其他字型',chooseStyle:'筆畫風格',chooseFinish:'質感與磨損',placement:'位置調整',useLookForm:'重設此字形',sealDimensions:'印章尺寸',widthMm:'寬度（毫米）',heightMm:'高度（毫米）',applyDimensions:'套用尺寸',clearDimensions:'清除尺寸',dimensionsHint:'設定印面比例及 SVG 頁面尺寸。',fontFamily:'整體印文字型',fontReplacement:'選擇字型會替換所有字形（包括歷史字形）。可復原。',fontVariants:'此字的異體字形',individualInk:'個別文字朱白',fontAll:'套用字型至印文',polarityTitle:'朱白文'});
+Object.assign(en,{chooseAnotherFont:'Choose another font',chooseStyle:'Weight presets',chooseFinish:'Texture & wear',placement:'Placement',useLookForm:'Reset this form',sealDimensions:'Seal dimensions',widthMm:'Width (mm)',heightMm:'Height (mm)',applyDimensions:'Apply dimensions',clearDimensions:'Clear dimensions',dimensionsHint:'Sets the seal proportions and SVG page size.',fontFamily:'Font for the inscription',fontReplacement:'Choosing a font replaces all forms, including historical choices. Undo restores them.',fontVariants:'Variants for this character',individualInk:'Individual character ink',fontAll:'Apply font to inscription',polarityTitle:'Ink polarity'});
+Object.assign(zh,{chooseAnotherFont:'選擇其他字型',chooseStyle:'預設筆畫粗細',chooseFinish:'質感與磨損',placement:'位置調整',useLookForm:'重設此字形',sealDimensions:'印章尺寸',widthMm:'寬度（毫米）',heightMm:'高度（毫米）',applyDimensions:'套用尺寸',clearDimensions:'清除尺寸',dimensionsHint:'設定印面比例及 SVG 頁面尺寸。',fontFamily:'整體印文字型',fontReplacement:'選擇字型會替換所有字形（包括歷史字形）。可復原。',fontVariants:'此字的異體字形',individualInk:'個別文字朱白',fontAll:'套用字型至印文',polarityTitle:'朱白文'});
 Object.assign(en,{characters:'Characters',placement:'Placement & weight',newSeal:'New seal',characterWeight:'Character weight',characterWeightHint:'Negative adjustments thin the strokes. Strong thinning may remove fine details.',newUnsaved:'You have unsaved work. Save your design before starting a new seal, or discard the changes. Undo can recover the previous design during this session.',saveAndNew:'Save and start new',discardAndNew:'Discard and start new'});
 Object.assign(zh,{characters:'文字',placement:'位置與粗細',newSeal:'新建印章',characterWeight:'個別筆畫粗細',characterWeightHint:'負值可讓筆畫變細。過度變細可能使細節消失。',newUnsaved:'尚有未儲存的修改。請先儲存設計，或放棄修改後開始新印章。本次工作期間可使用復原取回先前的設計。',saveAndNew:'儲存並新建',discardAndNew:'放棄並新建'});
 Object.assign(en,{moveCharacters:'Move characters',doneMoving:'Done moving',previewPlace:'Click a character to move it'});
@@ -626,8 +626,10 @@ compactStudio.addEventListener('change',()=>{
  arrangeTools();
  if(compactStudio.matches&&actionFocused&&!s.whole)setTab('finish');
  else{
-  panelOpen=compactStudio.matches&&$('editor').contains(focus);
+  const moving=!$('guide').hidden;
+  panelOpen=compactStudio.matches&&(moving||$('editor').contains(focus));
   syncEditor();
+  if(moving&&$('guide').contains(focus))$('localTransforms').scrollIntoView({block:'start'});
  }
  if(focus===$('panelClose'))$('tabs').querySelector('[data-tab="'+tab+'"]').focus();
  else if(actionFocused||$('tabs').contains(focus))focus.focus();
@@ -655,12 +657,12 @@ function renderStyles(){
  $('individualInk').hidden=s.positions.length<2;
  $('polarities').innerHTML=keys.map(k=>{const q=stateCopy();C.setPolarity(q,k);return choice('data-polarity="'+k+'"',tr(k==='red'?'relief':k==='white'?'intaglio':'mixed'),C.layered(q,G,'pol-'+k).svg,C.polarity(s)===k)}).join('');
  $('occurrenceInk').innerHTML=s.positions.map((q,i)=>'<label class="field"><span>'+ (i+1)+' '+esc(q.char)+'</span><select data-occ-ink="'+q.id+'">'+['red','white'].map(k=>'<option value="'+k+'"'+(q.polarity===k?' selected':'')+'>'+esc(tr(k==='red'?'relief':'intaglio'))+'</option>').join('')+'</select></label>').join('');
- $('stylePresets').innerHTML=['sealie-classic','sealie-bold','sealie-slender'].map((id,i)=>{
+ $('stylePresets').innerHTML=['sealie-slender','sealie-classic','sealie-bold'].map((id,i)=>{
   const trial=stateCopy();C.applyPreset(trial,id,G);
-  const name=(lang==='zh'?['經典','粗筆','細筆']:['Classic','Bold','Fine'])[i];
-  return choice('data-preset="'+id+'"',name,C.layered(trial,G,'stroke-'+id).svg,s.weight===trial.weight);
+  const name=(lang==='zh'?['細筆','經典','粗筆']:['Fine','Classic','Bold'])[i];
+  return choice('data-preset="'+id+'"',name,C.layered(trial,G,'stroke-'+id).svg,s.weight===trial.weight,String(trial.weight));
  }).join('');
- $('styleControls').innerHTML=rangeHTML('global','weight','weight',0,.8,.05,s.weight);
+ $('styleControls').innerHTML=rangeHTML('global','weight','weight',0,.8,.01,s.weight);
 }
 
 function renderFace(){
@@ -875,9 +877,11 @@ function finishRange(e){
 document.addEventListener('input',setRange);
 document.addEventListener('change',finishRange);
 
-// Preset selection (lazy-loads full font only if inscription needs non-starter characters)
 $('stylePresets').onclick=e=>{
- const id=getCard(e,'preset');if(id)action('stroke style',()=>C.applyPreset(s,id,G));
+ const id=getCard(e,'preset');
+ if(!id)return;
+ action('stroke weight',()=>C.applyPreset(s,id,G));
+ restore('stylePresets','[data-preset="'+id+'"]');
 };
 $('coverageFonts').onclick=()=>{setTab('advanced',true);$('fontFamilyBlock').scrollIntoView({block:'nearest'})};
 $('fontFamilies').onclick=e=>{
