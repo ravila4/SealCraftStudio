@@ -66,7 +66,7 @@ def postcard(row, recipient, url):
         "cid": cid[1:-1],
     }
     email = Postcard(
-        "A seal for you from SealCraft Studio",
+        f"A seal for you from {row.shared_by}",
         render_to_string("seals/postcard.txt", context),
         to=[recipient],
     )
