@@ -1,0 +1,14 @@
+Chong Xi Small Seal (崇羲篆體), version 1.00
+Typeface © Academia Sinica, 2022.
+Calligraphy by 王心怡 (Wang Xinyi); project collaborators 謝清俊, 莊德明, 季旭昇.
+
+Original source: https://xiaoxue.iis.sinica.edu.tw/chongxi/
+Official download: https://xiaoxue.iis.sinica.edu.tw/chongxi/download.htm
+Upstream license statement: https://xiaoxue.iis.sinica.edu.tw/chongxi/copyright.htm
+
+Creative Commons Attribution-NoDerivatives 3.0 Taiwan or later
+(CC BY-ND 3.0 TW or later).
+License text: https://creativecommons.org/licenses/by-nd/3.0/tw/legalcode
+
+The original font is redistributed with attribution under its upstream license.
+The font binary is unchanged. The license prohibits adaptations of the licensed work.

@@ -70,3 +70,40 @@ globalThis.SealCraftCnsManifest = {
   "sourcePage": "https://www.cns11643.gov.tw/downloadList.jsp?ID=2&ID2=20&la=0",
   "notice": "Original staged CNS Shuowen EBAS TrueType binary (CMEX / FontForge 2004, Version 001.000). No embedded license notice. Exact Unicode cmap correspondence retained."
 };
+
+globalThis.SealCraftKaiyuanManifest = {
+  "filename": "KaiyuanSmallSeal-Regular.otf",
+  "byteLength": 20199636,
+  "sha256": "5181ce70e7b833b7ba62867dbd15765d1443c13ee4e98d0b3eadb144b33fcae9",
+  "version": "0.001",
+  "sourceCommit": "97433695858330ec9fdb7de9c4604da2f635eba6",
+  "sourceUrl": "https://github.com/frankslin/kaiyuan-small-seal-font/tree/97433695858330ec9fdb7de9c4604da2f635eba6",
+  "licenseFilename": "LICENSE-OFL-Kaiyuan.txt",
+  "licenseSha256": "5c23557c389eabd42513b7a7bf2418879e1923f0c54d448b5f2805050fe85547",
+  "glyphCount": 10980,
+  "approvedGlyphCount": 1197
+};
+
+globalThis.SealCraftJingfengManifest = {
+  "filename": "JFZSKSealScript_V3.5.ttf",
+  "byteLength": 2471004,
+  "sha256": "e54e442249c9f9d3423c32346ce68dc0fa2abc28b8707768217b40127b8882b5",
+  "chunkBytes": 49152,
+  "chunkCount": 51,
+  "version": "3.5",
+  "sourceUrl": "https://github.com/SuperMate-Ai/JFZSKSealScript/releases/tag/V3.5",
+  "licenseFilename": "LICENSE-OFL-Jingfeng.txt",
+  "licenseSha256": "da6e8c04f3eba2c91665f1e5c73adacdf15e41927185e18588d32aaeebb87fe1"
+};
+
+globalThis.SealCraftChongxiManifest = {
+  "filename": "chongxi_seal.otf",
+  "byteLength": 21817868,
+  "sha256": "b5f52fe62e84b2b18ff4b586d9838d157e05925eca847ecd48c915ba4dcd735a",
+  "chunkBytes": 49152,
+  "chunkCount": 444,
+  "version": "1.00",
+  "sourceUrl": "https://xiaoxue.iis.sinica.edu.tw/chongxi/download.htm",
+  "licenseFilename": "LICENSE-CC-BY-ND-Chongxi.txt",
+  "licenseSha256": "52d45a1a7729e1fe0d3fcde9eeff862b010e75bccd012f735458e5fd71989ea9"
+};

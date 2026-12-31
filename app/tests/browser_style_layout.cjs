@@ -69,7 +69,7 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
    assert(await run('!$("aboutDialog").querySelector("details, dl, #aboutSources")'));
    assert(await run('!$("aboutDialog").textContent.includes("SHA-256")'));
    const links=await run('Array.from($("aboutDialog").querySelectorAll("a"),a=>a.getAttribute("href"))');
-   assert.deepEqual(links.filter(h=>!h.startsWith('https:')).sort(),['/source-credits','LICENSE-AGPL-SealSans.txt','LICENSE-OFL-LXGW-Seal.txt','LICENSE-OFL-Sealie.txt','OFL.txt','UNICODE-LICENSE-V3.txt']);
+   assert.deepEqual(links.filter(h=>!h.startsWith('https:')).sort(),['/source-credits','LICENSE-AGPL-SealSans.txt','LICENSE-CC-BY-ND-Chongxi.txt','LICENSE-OFL-Jingfeng.txt','LICENSE-OFL-Kaiyuan.txt','LICENSE-OFL-LXGW-Seal.txt','LICENSE-OFL-Sealie.txt','LICENSE-UNICODE-Kaiyuan.txt','OFL.txt','UNICODE-LICENSE-V3.txt']);
    assert(links.some(h=>h.startsWith('https://www.cns11643.gov.tw/'))&&links.some(h=>h.startsWith('https://www.unicode.org/')));
    assert(await run('document.activeElement===$("aboutClose")&&$("aboutDialog").scrollWidth<=$("aboutDialog").clientWidth'));
    await shot(title==='About & licenses'?'about-en.png':'about-zh-mobile.png');

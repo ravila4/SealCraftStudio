@@ -46,7 +46,7 @@ function validateRef(r){
  keys(r.file,['name','size','sha256']);
  fontFile(r.file,true);
  ok(!r.bundled||BUNDLED_SHAS.includes(r.file.sha256));
- if(r.bundledKey!==undefined)ok(one(r.bundledKey,['sealie','wenkai','lxgwseal','cns','sealsans'])&&r.bundled&&F.bundledKeyForSha(r.file.sha256)===r.bundledKey);
+ if(r.bundledKey!==undefined)ok(one(r.bundledKey,Object.keys(F.BUNDLED_HASHES))&&r.bundled&&F.bundledKeyForSha(r.file.sha256)===r.bundledKey);
  const consulted=r.route==='mapped'||r.route==='direct'&&F.isEncodedSeal(r.scalar);
  if(consulted){
   const expected=expectedUcd();
@@ -114,7 +114,7 @@ function decode(raw){
  const q=keys(doc.state,allowedState),s=C.clone(q);
  if(s.dimensions!==undefined){keys(s.dimensions,['width','height']);ok(S.validDimensions(s.dimensions.width,s.dimensions.height),'INVALID_DIMENSIONS')}
  if(s.fontChoice!==undefined){
-  keys(s.fontChoice,['key','file']);ok(one(s.fontChoice.key,['sealie','wenkai','lxgwseal','cns','sealsans','local']));
+  keys(s.fontChoice,['key','file']);ok(one(s.fontChoice.key,[...Object.keys(F.BUNDLED_HASHES),'local']));
   if(s.fontChoice.key==='local'){keys(s.fontChoice.file,['name','size','sha256']);fontFile(s.fontChoice.file,true)}
   else ok(s.fontChoice.file===undefined);
  }
