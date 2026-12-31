@@ -460,9 +460,14 @@
 <dialog id="sealDetail" aria-labelledby="sealDetailTitle">
  <div class="dialog-head"><h2 id="sealDetailTitle"></h2><button id="sealBack" class="quiet" data-t="done"></button></div>
  <div id="sealPicture"></div>
- <p id="sealNames"></p>
- <p id="sealInfo"></p>
- <p id="sealDimensions"></p>
+ <div class="seal-metadata">
+  <div>
+   <p id="sealNames"></p>
+   <p id="sealInfo"></p>
+   <p id="sealDimensions"></p>
+  </div>
+  <button id="sealEditDetails" class="quiet" data-t="editDetails" aria-haspopup="dialog"></button>
+ </div>
  <p id="sealNotes"></p>
  <blockquote id="receivedPostcard" hidden></blockquote>
  <p id="shareResult" role="status"></p>

@@ -54,6 +54,21 @@ def post(client, data, path=url):
     return client.post(path, data, content_type="application/json")
 
 
+def test_edit_details_preserves_artwork_and_checks_revision(body):
+    client = signed("details")
+    original = post(client, body).json()
+    path = url + original["id"]
+    details = {k: v for k, v in body.items() if k != "document"}
+    details.update(title="Renamed", description="New notes", revision=1)
+    assert post(client, details, path).status_code == 200
+    saved = client.get(path).json()
+    assert saved["document"] == body["document"]
+    assert saved["inscription"] == original["inscription"]
+    assert saved["title"] == "Renamed" and saved["description"] == "New notes"
+    assert post(client, details, path).status_code == 409
+    assert post(client, {**details, "revision": 2, "shape": "circle"}, path).status_code == 400
+
+
 def test_private_collection(body):
     a, b = signed("alpha"), signed("beta")
     assert Client(HTTP_HOST=host).get(url).status_code == 401

@@ -1,6 +1,7 @@
 'use strict';
 const savedSeals = (() => {
  Object.assign(en,{
+  editDetails:'Edit details',detailsConflict:'This seal changed. Reopen My Seals to edit the latest version.',
   shareSeal:'Share with a Friend',shareEmail:'Recipient’s email',shareName:'Your name',shareMessage:'Personal message (optional)',
   shareHint:'Includes an editable copy, SVG and JSON. Your description stays private.',
   shareSend:'Send seal',shareSending:'Sending…',shareSent:'Seal sent to ',sharedWithMe:'Shared with me',myDesigns:'Mine',sealOrigin:'Source',
@@ -23,6 +24,7 @@ const savedSeals = (() => {
   previewMissing:'Preview unavailable', sealPending:'Saving…'
  });
  Object.assign(zh,{
+  editDetails:'編輯資料',detailsConflict:'印章已變更。請重新開啟「我的印章」以編輯最新版本。',
   shareSeal:'分享給朋友',shareEmail:'收件者電郵',shareName:'你的名字',shareMessage:'留言（選填）',
   shareHint:'對方會收到可編輯的印章副本、明信片及 SVG 和 JSON 檔案。你的描述不會分享。',
   shareSend:'寄出印章',shareSending:'寄送中…',shareSent:'印章已寄給 ',sharedWithMe:'與我分享',myDesigns:'我的作品',sealOrigin:'來源',
@@ -181,6 +183,16 @@ const savedSeals = (() => {
   if(error.message==='UNSUPPORTED_NODE_EDITS')return designError(error);
   return tr(error.message==='sealConflict'?'sealConflict':'sealFailure');
  }
+ function prepareForm(row){
+  form.reset();
+  if(row){
+   for(const field of form.querySelectorAll('[name]'))field.value=row[field.name];
+  }
+  editor.classList.remove('confirm-save');
+  $('overwriteWarning').hidden=$('chooseCopy').hidden=$('sealCopy').hidden=true;
+  $('sealFeedback').textContent='';
+  $('sealSubmit').textContent=tr('saveChanges');
+ }
  function save({copy=false,edit=false,startNew=false}={}){
   if(!auth?.sealSession||saving)return;
   const feedback=$('saveQuickStatus');
@@ -189,10 +201,7 @@ const savedSeals = (() => {
    feedback.textContent=tr('designDraft');
    return;
   }
-  form.reset();
-  for(const field of form.querySelectorAll('[name]')){
-   if(current)field.value=current[field.name];
-  }
+  prepareForm(current);
   if(!current)form.elements.title.value=(s.whole?.source.title||S.inscriptionText(s)).slice(0,120);
   const overwrite=current&&!copy;
   $('sealHeading').textContent=overwrite?tr('confirmTitle').replace('{title}',()=>current.title):tr(copy?'saveCopy':'saveMine');
@@ -209,8 +218,6 @@ const savedSeals = (() => {
    form.elements.title.focus();
    form.elements.title.select();
   };
-  $('sealCopy').hidden=true;
-  $('sealFeedback').textContent='';
   form.onsubmit=event=>{
    event.preventDefault();
    if(event.submitter===$('sealCopy'))chooseCopy();
@@ -225,6 +232,42 @@ const savedSeals = (() => {
  $('sealCancel').onclick=()=>editor.close();
  $('saveAsNew').onclick=()=>save({copy:true});
  $('editSeal').onclick=()=>save({edit:true});
+ $('sealEditDetails').onclick=()=>{
+  const row=selected, revision=row.revision;
+  prepareForm(row);
+  $('sealHeading').textContent=tr('editDetails');
+  form.onsubmit=event=>{
+   event.preventDefault();
+   saveDetails(row,revision);
+  };
+  editor.showModal();
+  form.elements.title.focus();
+ };
+ async function saveDetails(row,revision){
+  if(saving)return;
+  const token=auth.sealSession;
+  const body=Object.fromEntries(new FormData(form));
+  setSaving(true);
+  $('sealFeedback').textContent=tr('sealPending');
+  try{
+   const updated=await request(row.id,{...body,revision});
+   if(token!==auth.sealSession)return;
+   if(current?.id===row.id&&current.revision===revision)restore(updated);
+   for(const entry of [...history,...redoHistory]){
+    if(entry.seal?.id===row.id&&entry.seal.revision===revision)entry.seal=updated;
+   }
+   if(row.revision<=updated.revision)Object.assign(row,updated);
+   rows.splice(rows.indexOf(row),1);
+   rows.unshift(row);
+   editor.close();
+   renderRows();
+   show(row);
+  }catch(error){
+   if(token===auth.sealSession)$('sealFeedback').textContent=tr(error.status===409?'detailsConflict':'sealFailure');
+  }finally{
+   if(token===auth.sealSession)setSaving(false);
+  }
+ }
  function confirmSave(){
   const pill=$('saveConfirmation');
   for(const animation of pill.getAnimations())animation.cancel();
@@ -346,7 +389,7 @@ const savedSeals = (() => {
   if(!detail.open){
    // A new visit may reuse the very same row as a dismissed Open.
    designSerial++;
-   $('sealOpen').disabled=$('sealTemplate').disabled=false;
+   $('sealOpen').disabled=$('sealTemplate').disabled=$('sealEditDetails').disabled=false;
    detail.showModal();
   }
  }
@@ -365,8 +408,10 @@ const savedSeals = (() => {
   $('sealCount').textContent=lang==='zh'?matches.length+' 枚印章':matches.length+(matches.length===1?' seal':' seals');
   $('sealsNoResults').hidden=matches.length!==0;
   $('sealGrid').replaceChildren();
+  let selectedCard;
   for(const row of matches){
    const card=element('button','','saved-card'),paper=element('span','','saved-paper');
+   if(row===selected)selectedCard=card;
    card.append(paper,element('strong',row.title),element('span',join([row.englishName,row.chineseName])),
     element('span',join([row.inscription,shapeName(row.shape)])),
     element('small',join([statusName(row),date(row)]),row.status));
@@ -374,6 +419,13 @@ const savedSeals = (() => {
    if(row.sharedBy)card.append(element('span',tr('sharedFrom')+row.sharedBy,'shared-by'));
    $('sealGrid').append(card);
    picture(paper,row);
+  }
+  if(detail.open){
+   // Rebuilding the grid removes the button that opened the dialog.
+   detail.onclose=()=>{
+    detail.onclose=null;
+    if(collection.open&&!detail.open)(selectedCard||$('sealQuery')).focus();
+   };
   }
  }
  function clear(){
@@ -459,7 +511,7 @@ const savedSeals = (() => {
   if(designIsDirty()&&!confirm(tr('replaceSeal')))return;
   const row=selected, serial=++designSerial;
   const active=()=>serial===designSerial&&detail.open&&selected===row;
-  $('sealOpen').disabled=$('sealTemplate').disabled=true;
+  $('sealOpen').disabled=$('sealTemplate').disabled=$('sealEditDetails').disabled=true;
   try{
    const {document:raw,...metadata}=await request(row.id);
    if(!active())return;
@@ -472,7 +524,7 @@ const savedSeals = (() => {
    collection.close();
    if(template){$('text').focus();$('text').select()}
   }catch(error){if(active())$('sealError').textContent=requestError(error)}
-  finally{if(active())$('sealOpen').disabled=$('sealTemplate').disabled=false}
+  finally{if(active())$('sealOpen').disabled=$('sealTemplate').disabled=$('sealEditDetails').disabled=false}
  }
  function allowSignOut(){
   return !(current||templateIds)||!designIsDirty()||confirm(tr('signOutDraft'));

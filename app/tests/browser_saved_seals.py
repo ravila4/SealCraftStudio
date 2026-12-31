@@ -241,6 +241,12 @@ def exercise(browser, origin, chinese, key, width):
     shape, status, updated = page.inner_text("#sealInfo").split(" · ")
     assert shape and status
     assert ("年" in updated and "月" in updated) if chinese else ", " in updated
+    click("sealEditDetails")
+    assert page.input_value("#sealEdit [name=description]") == "garden"
+    page.fill("#sealEdit [name=description]", "orchard")
+    click("sealSubmit")
+    wait("$('sealNotes').textContent==='orchard' && !$('sealSave').open")
+    assert page.evaluate("!savedSeals.current() && s.inscriptionText==='王安'")
     click("sealOpen")
     wait("s.inscriptionText==='安王'")
     assert page.evaluate("DesignFile.encode(s,G)") == raw
@@ -1083,6 +1089,23 @@ def regression(browser, origin, keys, case):
         assert run("!$('matchCards').childElementCount")
         assert run("!G.some(g=>g.sourceRecord?.id==='private')")
         assert not page.locator('[data-source-form*="private"]').count()
+    elif case == "details":
+        save()
+        wait("!!savedSeals.current()")
+        page.fill("#text", "未套用")
+        page.click("#mySeals")
+        page.click(".saved-card")
+        page.click("#sealEditDetails")
+        page.fill("#sealEdit [name=title]", "Renamed")
+        page.click("#sealSubmit")
+        wait("$('sealDetailTitle').textContent==='Renamed'")
+        page.click("#sealBack")
+        assert page.inner_text(".saved-card strong") == "Renamed"
+        page.wait_for_selector(".saved-card:focus")
+        page.click("#sealsClose")
+        assert page.inner_text("#activeSeal") == "Renamed"
+        assert page.input_value("#text") == "未套用"
+        assert run("designIsDirty() && savedSeals.current().revision===2")
     elif case == "template":
         save()
         wait("!!savedSeals.current()")
@@ -1155,6 +1178,7 @@ if __name__ == "__main__":
             )
             keys[scenario] = studio_cookies(user)
         cases = [
+            "details",
             "template",
             "legacy",
             "edits",

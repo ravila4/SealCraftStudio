@@ -28,9 +28,12 @@ def decode(body, updating):
         "chineseName": 120,
         "description": 2000,
         "status": 8,
-        "document": 4194304,
     }
-    if not isinstance(data, dict) or set(data) != set(fields) | (
+    if not isinstance(data, dict):
+        raise ValueError
+    if not updating or "document" in data:
+        fields["document"] = 4194304
+    if set(data) != set(fields) | (
         {"revision"} if updating else set()
     ):
         raise ValueError
@@ -45,6 +48,15 @@ def decode(body, updating):
         raise ValueError
     if not data["title"].strip() or data["status"] not in ("draft", "finished"):
         raise ValueError
+    details = dict(
+        title=data["title"].strip(),
+        english_name=data["englishName"],
+        chinese_name=data["chineseName"],
+        description=data["description"],
+        status=data["status"],
+    )
+    if "document" not in data:
+        return details, data["revision"]
     # Run the same bounded document decoder as Studio with no inherited secrets.
     result = subprocess.run(
         [
@@ -62,15 +74,7 @@ def decode(body, updating):
     summary = json.loads(result.stdout)
     if "\0" in summary["inscription"]:
         raise ValueError
-    return dict(
-        title=data["title"].strip(),
-        english_name=data["englishName"],
-        chinese_name=data["chineseName"],
-        description=data["description"],
-        status=data["status"],
-        document=data["document"],
-        **summary,
-    ), data.get("revision")
+    return dict(details, document=data["document"], **summary), data.get("revision")
 
 
 def item(row):
@@ -110,7 +114,10 @@ def designs(request, pk=None):
             }
         )
     if pk:
-        row = owned.filter(pk=pk).first()
+        target = owned.filter(pk=pk)
+        if request.method == "POST":
+            target = target.defer("document")
+        row = target.first()
         if row is None:
             return JsonResponse({}, status=404)
         if request.method == "GET":
@@ -140,15 +147,8 @@ def designs(request, pk=None):
     )
     if not changed:
         return JsonResponse({}, status=409)
-    return JsonResponse(
-        item(
-            Seal(
-                pk=pk,
-                revision=revision + 1,
-                updated=now,
-                shared_by=row.shared_by,
-                message=row.message,
-                **fields,
-            )
-        )
-    )
+    for name, value in fields.items():
+        setattr(row, name, value)
+    row.revision = revision + 1
+    row.updated = now
+    return JsonResponse(item(row))
