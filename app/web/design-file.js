@@ -78,11 +78,11 @@ function encode(s,gs){
  state.preset=s.preset||'custom';
  state.positions=s.positions.map(p=>{
   ok(!p.nodes&&!Object.keys(p.variantNodes??{}).length,'UNSUPPORTED_NODE_EDITS');
-  const g=gs.find(x=>x.id===p.glyph&&x.character===p.char);
+  const g=gs.find(x=>x.id===p.glyph&&x.character===(p.resolved||p.char));
   const form=p.legacyRef?L.validate(p.legacyRef,p.char,p.variant):p.sourceForm?{kind:'source-svg',record:A.glyph(p.sourceForm).sourceRecord}:p.pendingFont?validateRef(p.pendingFont):g?.sourceRecord?{kind:'source-svg',record:g.sourceRecord}:g?.localOutline?fontRef(g):null;
   ok(!p.glyph||g,'UNKNOWN_FORM');
   return {
-   id:p.id,char:p.char,autoForm:p.autoForm,variant:p.variant||'balanced',polarity:p.polarity,
+   id:p.id,char:p.char,...(p.resolved?{resolved:p.resolved}:{}),autoForm:p.autoForm,variant:p.variant||'balanced',polarity:p.polarity,
    ...Object.fromEntries(Object.keys(posRanges).filter(k=>p[k]!=null).map(k=>[k,p[k]])),
    ...(p.sealieCp!=null?{sealieCp:p.sealieCp}:{}),
    ...(p.stretchUnlocked!==undefined?{stretchUnlocked:p.stretchUnlocked}:{}),
@@ -143,7 +143,7 @@ function decode(raw){
  ok(Array.isArray(q.positions)&&q.positions.length>=1&&q.positions.length<=12);
  const ids=new Set();
  s.positions=q.positions.map(v=>{
-  keys(v,['id','char','autoForm','variant','polarity','form','edits','failure','status','sealieCp','stretchUnlocked',...Object.keys(posRanges)]);
+  keys(v,['id','char','resolved','autoForm','variant','polarity','form','edits','failure','status','sealieCp','stretchUnlocked',...Object.keys(posRanges)]);
   ok(str(v.id,16)&&/^p[1-9][0-9]*$/.test(v.id)&&!ids.has(v.id)&&integer(Number(v.id.slice(1)),1,Number.MAX_SAFE_INTEGER-2));
   ids.add(v.id);
   ok(str(v.char,64)&&S.tokens(v.char).length===1&&S.tokens(v.char)[0]===v.char&&typeof v.autoForm==='boolean'&&one(v.variant,variants)&&one(v.polarity,['red','white']));
@@ -152,6 +152,11 @@ function decode(raw){
   if(v.stretchUnlocked!==undefined)ok(typeof v.stretchUnlocked==='boolean');
   if(v.sealieCp!==undefined)ok(integer(v.sealieCp,0x3d000,0x3fcff),'INVALID_SEALIE_SCALAR');
   const p={id:v.id,char:v.char,autoForm:v.autoForm,variant:v.variant,polarity:v.polarity,...Object.fromEntries(Object.keys(posRanges).filter(k=>v[k]!=null).map(k=>[k,v[k]])),...(v.sealieCp!=null?{sealieCp:v.sealieCp}:{}),...(v.stretchUnlocked!==undefined?{stretchUnlocked:v.stretchUnlocked}:{}),glyph:null,nodes:null,variantNodes:{},fontStatus:null,fontFailure:null};
+  if(v.resolved!==undefined){
+   const variants=typeof module!=='undefined'?require('./traditional'):globalThis.Traditional;
+   ok(variants.readings(p.char).slice(1).includes(v.resolved)&&['font','source-svg'].includes(v.form?.kind),'INVALID_READING');
+   p.resolved=v.resolved;
+  }
   const edits=keys(v.edits??{},variants);
   ok(!Object.keys(edits).length,'UNSUPPORTED_NODE_EDITS');
   if(v.form!==null){
@@ -163,7 +168,7 @@ function decode(raw){
    }else if(v.form.kind==='source-svg'){
     keys(v.form,['kind','record']);
     const glyph=A.glyph(v.form.record);
-    ok(glyph.character===p.char&&p.autoForm===false,'INVALID_SOURCE_FORM');
+    ok(glyph.character===(p.resolved||p.char)&&p.autoForm===false,'INVALID_SOURCE_FORM');
     p.sourceForm=glyph.sourceRecord;
    }else{
     ok(v.form.kind==='font','UNSUPPORTED_FORM_KIND');
@@ -172,7 +177,7 @@ function decode(raw){
     p.fontFailure={file:p.pendingFont.file,code:'FONT_RESELECT_REQUIRED',route:p.pendingFont.route};
    }
   }
-  if(p.pendingFont)validateLabel(p.pendingFont,p.char);
+  if(p.pendingFont)validateLabel(p.pendingFont,p.resolved||p.char);
   if(v.failure!==null){
    ok(v.form===null);
    keys(v.failure,['file','code','route','message']);
@@ -206,7 +211,7 @@ function restoreFont(s,loaded,gs){
  for(const p of s.positions){
   const r=p.pendingFont;
   if(!r||r.file.sha256!==loaded.file.sha256||r.file.size!==loaded.file.size||r.bundled!==loaded.bundledDefault)continue;
-  const result=F.build(loaded,p.char,r.route,r.route==='direct'?F.hex(r.scalar):r.scalar,gs);
+  const result=F.build(loaded,p.resolved||p.char,r.route,r.route==='direct'?F.hex(r.scalar):r.scalar,gs);
   if(!result.ok||result.glyph.localOutline.codePoint!==r.scalar||result.glyph.provenance.glyphId!==r.glyphId)continue;
   p.glyph=result.glyph.id;p.fontStatus=null;p.fontFailure=null;delete p.pendingFont;
   report.restored++;report.pending--;
@@ -222,7 +227,7 @@ function restoreSealieFromShards(s,getTuple,gs,manifest){
   if(!r||!r.bundled||r.file.sha256!==sealieSha)continue;
   const tuple=getTuple(r.scalar);
   if(!tuple||tuple[0]!==r.glyphId)continue;
-  const result=F.buildSealieFromTuple(tuple,p.char,r.scalar,r.route,gs,manifest);
+  const result=F.buildSealieFromTuple(tuple,p.resolved||p.char,r.scalar,r.route,gs,manifest);
   if(!result.ok||result.glyph.localOutline.codePoint!==r.scalar||result.glyph.provenance.glyphId!==r.glyphId)continue;
   p.glyph=result.glyph.id;p.fontStatus=null;p.fontFailure=null;delete p.pendingFont;
   report.restored++;report.pending--;
@@ -235,7 +240,7 @@ function neededSealieScalars(s){
  for(const p of s.positions){
   if(p.pendingFont?.bundled&&p.pendingFont.file.sha256===F.BUNDLED_HASHES.sealie)cps.add(p.pendingFont.scalar);
   else if(s.style==='sealie'){
-   const spec=F.sealieCandidateScalars(p.char);
+   const spec=F.sealieCandidateScalars(p.resolved||p.char);
    if(spec.ok)for(const e of spec.entries)cps.add(e.sealCp);
   }
  }

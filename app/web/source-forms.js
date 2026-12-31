@@ -88,7 +88,7 @@ function importPack(raw,registry){
 function restoreDesign(state,registry){
  const pending=state.positions.filter(p=>p.sourceForm);
  const forms=pending.map(p=>glyph(p.sourceForm));
- requireValid(forms.every((g,i)=>g.character===pending[i].char));
+ requireValid(forms.every((g,i)=>g.character===(pending[i].resolved||pending[i].char)));
  register(forms,registry);
  pending.forEach((p,i)=>{p.glyph=forms[i].id;delete p.sourceForm});
 }
