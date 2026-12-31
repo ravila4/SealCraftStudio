@@ -9,7 +9,7 @@ const savedSeals = (() => {
   englishName:'English name', chineseName:'Chinese name', description:'Description', saveCopy:'Save as new',
   sealConflict:'Another edit was saved first. Save as new or reopen the latest version.',
   sealFailure:'Couldn’t complete this request. Check your session and try again.',
-  sealSaved:'Saved to My Seals.', wholeShape:'Whole asset', sealLoading:'Loading…',
+  sealSaved:'Saved to My Seals', wholeShape:'Whole asset', sealLoading:'Loading…',
   replaceSeal:'Open this seal? Your current work can be recovered with Undo.',
   previewMissing:'Preview unavailable', sealPending:'Saving…'
  });
@@ -21,7 +21,7 @@ const savedSeals = (() => {
   clearSeals:'清除篩選條件', openStudio:'在工作室開啟', saveMine:'儲存至我的印章', sealDetails:'印章資料',
   englishName:'英文名稱', chineseName:'中文名稱', description:'描述', saveCopy:'另存新印章',
   sealConflict:'已有更新的版本。請另存新印章或重新開啟最新版本。',
-  sealFailure:'無法完成要求。請確認登入狀態後再試一次。',sealSaved:'已儲存至我的印章。',
+  sealFailure:'無法完成要求。請確認登入狀態後再試一次。',sealSaved:'已儲存至我的印章',
   wholeShape:'完整來源圖像',sealLoading:'載入中…',replaceSeal:'開啟此印章嗎？可使用復原回到目前的設計。',
   previewMissing:'無法預覽',sealPending:'儲存中…'
  });
@@ -188,6 +188,17 @@ const savedSeals = (() => {
  $('sealCancel').onclick=()=>editor.close();
  $('saveAsNew').onclick=()=>save({copy:true});
  $('editSeal').onclick=()=>save({edit:true});
+ function confirmSave(){
+  const pill=$('saveConfirmation');
+  for(const animation of pill.getAnimations())animation.cancel();
+  pill.hidden=designIsDirty();
+  if(pill.hidden)return;
+  $('saveQuickStatus').hidden=true;
+  pill.querySelector('span').textContent=tr('sealSaved');
+  const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:200;
+  const fade=pill.animate([{opacity:1},{opacity:0}],{delay:3000,duration});
+  fade.onfinish=()=>{pill.hidden=true};
+ }
  async function submit(copy,startNew){
   if(saving)return;
   const previous=copy?null:current;
@@ -214,8 +225,7 @@ const savedSeals = (() => {
    designBaseline=baseline;
    updateDesignDirty();
    editor.close();
-   $('saveQuickStatus').hidden=designIsDirty();
-   $('saveQuickStatus').textContent=tr('sealSaved');
+   confirmSave();
    if(startNew&&!designIsDirty())startNewSeal();
   }catch(error){
    if(token===auth.sealSession){

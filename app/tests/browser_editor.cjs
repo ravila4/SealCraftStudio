@@ -287,14 +287,40 @@ test('a failed Save as new retries the same copy without updating the original',
   assert.equal(posts[2].body.title, 'Summer');
 });
 
+test('account save confirmation floats below the controls and expires after the last save', async t => {
+  const page = await studio(t);
+  await savedDesign(page);
+  for (const viewport of [{width:390,height:844}, {width:1440,height:1000}]) {
+    await page.setViewportSize(viewport);
+    const art = await page.locator('#art').boundingBox();
+    const revision = await page.evaluate(() => savedSeals.current().revision);
+    await page.tap('#saveQuick');
+    await page.waitForFunction(previous => savedSeals.current().revision > previous, revision);
+    const pill = page.locator('#saveConfirmation');
+    await pill.waitFor();
+    assert.match(await pill.innerText(), /Saved to My Seals/);
+    assert.deepEqual(await page.locator('#art').boundingBox(), art);
+    const fields = await page.locator('.fields').boundingBox();
+    const box = await pill.boundingBox();
+    assert(Math.abs(box.x + box.width/2 - fields.x - fields.width/2) < 1);
+    const gap = box.y - fields.y - fields.height;
+    assert(gap > 0);
+    if (viewport.width === 1440) assert.equal(gap, 24);
+    const inkTop = await page.locator('#art svg').first().evaluate(svg =>
+      new DOMPoint(0, svg.getBBox().y).matrixTransform(svg.getScreenCTM()).y);
+    assert(box.y + box.height <= inkTop);
+  }
+  await page.locator('#saveConfirmation').waitFor({state:'hidden', timeout:4000});
+});
+
 test('adjusting stroke weight clears the account save confirmation', async t => {
   const page = await studio(t);
   await savedDesign(page);
   await page.tap('#saveQuick');
-  await page.waitForSelector('#saveQuickStatus');
+  await page.waitForSelector('#saveConfirmation');
   await page.locator('#global-weight').press('ArrowRight');
   assert(await page.isVisible('#dirtyMark'));
-  assert(await page.isHidden('#saveQuickStatus'));
+  assert(await page.isHidden('#saveConfirmation'));
 });
 
 test('Save and start new waits for account success and preserves a conflicted design', async t => {

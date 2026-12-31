@@ -481,6 +481,7 @@ function clearRedo(){
 }
 function markEdited(){
  clearRedo();
+ $('saveConfirmation').hidden=true;
  $('saveQuickStatus').hidden=true;
 }
 function record(label){
@@ -999,6 +1000,7 @@ function restoreEdit(from,to){
   s=C.clone(entry.state);
  }else S.undo(s,from);
  gesture=null;statusNote='';
+ $('saveConfirmation').hidden=true;
  $('saveQuickStatus').hidden=true;
  if(changingDocument){
   replaceSources(entry.sources);
@@ -1487,6 +1489,7 @@ $('designOpen').onclick=()=>{
 };
 $('designClose').onclick=()=>$('designDialog').close();
 function saveDesign(status){
+ $('saveConfirmation').hidden=true;
  status.hidden=false;
  if(!C.appliedInscription(s,$('text').value)){status.textContent=tr('designDraft');return false}
  try{
