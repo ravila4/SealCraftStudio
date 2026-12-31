@@ -65,6 +65,16 @@ def test_public_host_serves_studio(application):
     assert response["headers"]["X-Content-Type-Options"] == "nosniff"
 
 
+@pytest.mark.parametrize("name,size", [("icon-192.png", 192), ("apple-touch-icon.png", 180)])
+def test_mobile_icons_are_linked_and_served(application, name, size):
+    assert f'sizes="{size}x{size}" href="{name}"'.encode() in request(application)["body"]
+    response = request(application, "/" + name)
+    assert response["status"] == 200
+    assert response["headers"]["Content-Type"] == "image/png"
+    dimensions = response["body"][16:24]
+    assert dimensions == size.to_bytes(4, "big") * 2
+
+
 @pytest.mark.parametrize("query", ["", "reading=%E7%8E%8B&tag=a+b&tag=%2B&empty="])
 def test_index_redirects_to_same_origin_root(application, query):
     response = request(application, "/index.html", QUERY_STRING=query)
