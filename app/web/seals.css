@@ -14,11 +14,20 @@
 .saved-paper,#sealPicture{display:grid;place-items:center;background:radial-gradient(#fffdf9,#f2e9db);height:180px;color:var(--muted)}
 .saved-paper{width:calc(100% + 32px);margin:0 -16px 10px}
 .saved-paper img,#sealPicture img{width:130px;height:130px;object-fit:contain}
-#sealPicture{height:260px;border-radius:12px}
-#sealPicture img{width:200px;height:200px}
+#sealPicture{height:clamp(160px,32dvh,260px);border-radius:12px;margin-bottom:20px}
+#sealPicture img{width:min(200px,85%);height:clamp(136px,26dvh,200px)}
 #sealDetail,#sealSave{overflow-wrap:anywhere}
-#sealNames{font-weight:600}
-#sealInfo{color:var(--muted)}
+#sealDetail{padding:24px}
+#sealBack{flex:none;font-size:15px}
+#sealNames:not(:empty){font-size:18px;font-weight:600;margin-bottom:4px}
+#sealInfo,#sealDimensions{font-size:14px;color:var(--muted)}
+#sealNotes:not(:empty){margin-top:16px;line-height:1.6}
+#sealError:not(:empty){margin-top:12px}
+#sealDetail .button-row{margin-top:24px;padding-top:24px;border-top:1px solid var(--line);gap:10px}
+@media(max-width:420px){
+ #sealDetail{padding:16px}
+ #sealDetail .button-row button{flex:1 0 auto}
+}
 #sealFeedback,#sealError{color:var(--red)}
 #sealEdit textarea{resize:vertical}
 #sealSave[open],#sealEdit{display:flex;flex-direction:column;min-height:0}
