@@ -8,7 +8,7 @@ from django.db.models import F
 from django.http import JsonResponse
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_GET, require_http_methods
 
 from .models import Seal, collect_gifts
 
@@ -20,6 +20,15 @@ def seal_session(request):
         ).hexdigest()
 
 
+def access_error(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({}, status=401)
+    if not constant_time_compare(
+        request.headers.get("X-Seal-Session", ""), seal_session(request)
+    ):
+        return JsonResponse({}, status=403)
+
+
 def decode(body, updating):
     data = json.loads(body.decode("utf8"))
     fields = {
@@ -29,6 +38,7 @@ def decode(body, updating):
         "description": 2000,
         "status": 8,
         "document": 4194304,
+        "preview": 262144,
     }
     if not isinstance(data, dict) or set(data) != set(fields) | (
         {"revision"} if updating else set()
@@ -69,6 +79,7 @@ def decode(body, updating):
         description=data["description"],
         status=data["status"],
         document=data["document"],
+        preview=data["preview"],
         **summary,
     ), data.get("revision")
 
@@ -90,14 +101,24 @@ def item(row):
     }
 
 
+@require_GET
+def preview(request, pk):
+    if denied := access_error(request):
+        return denied
+    row = Seal.objects.filter(owner=request.user, pk=pk).first()
+    if row is None:
+        return JsonResponse({}, status=404)
+    if not row.preview:
+        # Studio draws this seal from its document.
+        return JsonResponse({**item(row), "document": row.document})
+    dimensions = json.loads(row.document)["state"].get("dimensions")
+    return JsonResponse({**item(row), "preview": row.preview, "dimensions": dimensions})
+
+
 @require_http_methods(["GET", "POST"])
 def designs(request, pk=None):
-    if not request.user.is_authenticated:
-        return JsonResponse({}, status=401)
-    if not constant_time_compare(
-        request.headers.get("X-Seal-Session", ""), seal_session(request)
-    ):
-        return JsonResponse({}, status=403)
+    if denied := access_error(request):
+        return denied
     owned = Seal.objects.filter(owner=request.user)
     if request.method == "GET" and pk is None:
         collect_gifts(request.user)
@@ -105,7 +126,9 @@ def designs(request, pk=None):
             {
                 "items": [
                     item(row)
-                    for row in owned.defer("document").order_by("-updated", "id")
+                    for row in owned.defer("document", "preview").order_by(
+                        "-updated", "id"
+                    )
                 ]
             }
         )

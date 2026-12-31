@@ -19,11 +19,11 @@ from django.core.validators import validate_email
 from django.db import IntegrityError
 from django.http import JsonResponse
 from django.template.loader import render_to_string
-from django.utils.crypto import constant_time_compare, salted_hmac
+from django.utils.crypto import salted_hmac
 from django.views.decorators.http import require_POST
 
 from .models import Seal, address_key
-from .views import seal_session
+from .views import access_error
 
 
 class Postcard(EmailMultiAlternatives):
@@ -108,12 +108,8 @@ def parse_request(request):
 
 @require_POST
 def share(request, pk):
-    if not request.user.is_authenticated:
-        return JsonResponse({}, status=401)
-    if not constant_time_compare(
-        request.headers.get("X-Seal-Session", ""), seal_session(request)
-    ):
-        return JsonResponse({}, status=403)
+    if denied := access_error(request):
+        return denied
     source = Seal.objects.filter(pk=pk, owner=request.user).first()
     if not source:
         return JsonResponse({}, status=404)
@@ -156,6 +152,7 @@ def share(request, pk):
         shape=source.shape,
         status=source.status,
         document=source.document,
+        preview=source.preview,
     )
     try:
         email = postcard(copy, recipient, request.build_absolute_uri("/#my-seals"))
