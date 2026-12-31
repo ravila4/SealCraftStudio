@@ -15,6 +15,7 @@ import source_credits
 
 WEB = Path(__file__).resolve().parent / "web"
 
+IMAGES = {"logo.svg", "icon-192.png", "apple-touch-icon.png"}
 BROWSER_PAYLOADS = {"source-forms-pilot.js", "legacy-source-record.js"}
 
 CFF_FONTS = {
@@ -105,7 +106,7 @@ class Studio:
                 self.reply((WEB / "codh-provider-ja.txt").read_bytes(), "text/plain; charset=utf-8")
             else:
                 name = url.path.removeprefix("/") or "index.html"
-                if name != "logo.svg" and not re.fullmatch(r"[A-Za-z0-9_-]+\.(?:html|js|css|txt|json)|sealie-shards/[01][0-9a-f]{2}\.js", name):
+                if name not in IMAGES and not re.fullmatch(r"[A-Za-z0-9_-]+\.(?:html|js|css|txt|json)|sealie-shards/[01][0-9a-f]{2}\.js", name):
                     raise ValueError("Unknown resource")
                 if name in BROWSER_PAYLOADS:
                     self.reply(browser_payload(name), "application/javascript")
