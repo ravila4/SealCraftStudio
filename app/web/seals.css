@@ -64,29 +64,32 @@
 #sealEdit .field>span,.seal-tools .field>span{color:var(--muted);font-weight:500}
 
 #shareDialog{max-width:min(760px,var(--dialog-width))}
-#shareDialog .dialog-head button{font-size:15px}
-#shareForm{display:grid;grid-template-columns:1fr 1fr;gap:16px 24px}
+#shareDialog[open]{display:flex;flex-direction:column}
+#shareHeading{font:600 clamp(1.125rem,calc(10vw - 14px),1.4rem) Georgia,"Songti TC",serif}
+#shareDialog .dialog-head button{font-size:15px;flex:none}
+#shareForm{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px;overflow-y:auto;min-height:76px;padding:4px;margin:-4px;align-items:start}
 #shareForm .field{grid-template-columns:minmax(0,1fr);gap:5px;font-weight:500}
 #shareForm .field:first-child{margin-top:0}
 #shareForm input,#shareForm textarea{background:white;color:var(--ink);width:100%;min-width:0;border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;font-size:16px;font-weight:400;line-height:1.4;resize:vertical}
-#shareForm .button-row{grid-column:1/-1;align-items:center;justify-content:flex-end;margin:0}
+#shareDialog .button-row{align-items:center;justify-content:flex-end;margin-top:16px}
 #shareStatus{color:var(--red);flex:1 1 160px;font-size:14px}
 #postcard,#receivedPostcard{margin:0;min-width:0;padding:24px 18px;border:1px solid #ded3c1;border-top:3px solid #a43328;background:#fffcf5;color:#312923;text-align:center;font:18px/1.45 Georgia,serif;overflow-wrap:anywhere}
 #postcard strong{font-size:14px;color:#963629}
-#postcard h3{font:normal 28px Georgia,serif;margin:8px 0 18px}
+#postcard h3{color:inherit;font:normal 28px Georgia,serif;margin:8px 0 18px}
 #giftPicture img{display:block;margin:auto;width:132px;height:132px;object-fit:contain}
 #giftCharacters{margin-top:10px;font:24px/1.4 Georgia,"Songti TC",serif;letter-spacing:3px}
 #postcard i,#receivedPostcard i{display:block;font-size:16px;color:#71483a}
 #giftMessage,#receivedPostcard{white-space:pre-wrap}
 #giftMessage{margin:12px 0 6px}
 #giftMessage:before{content:"";display:block;margin:16px auto;width:42px;border-top:1px solid #cbb79e}
-#receivedPostcard{padding:14px}
+#receivedPostcard{padding:14px;margin-top:16px}
+#shareResult:not(:empty){margin-top:16px}
 #receivedPostcard i{margin-top:6px}
 #shareResult,.saved-card .shared-by{color:#386149}
 @media(max-width:640px){
  #shareDialog{padding:14px}
  #shareForm{grid-template-columns:minmax(0,1fr);gap:10px}
- #shareForm .button-row{position:sticky;bottom:-14px;padding:8px 0;background:var(--paper)}
+ #shareDialog .button-row{margin-top:12px}
  #shareForm .hint{margin-bottom:0}
  #postcard h3{margin:2px 0 8px;font-size:25px}
  #giftMessage:before{margin:8px auto}

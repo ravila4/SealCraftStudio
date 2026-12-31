@@ -54,8 +54,16 @@ def exercise(browser, origin):
     assert "For your next painting!" in page.inner_text("#postcard")
     assert "王安" in page.inner_text("#postcard")
     page.wait_for_selector("#postcard img")
-    for width in [1280, 375]:
-        page.set_viewport_size({"width": width, "height": 812})
+    for width, height in [(1280, 850), (320, 568), (375, 812)]:
+        page.set_viewport_size({"width": width, "height": height})
+        assert page.eval_on_selector(
+            "#shareForm",
+            """form => {
+                const send = document.getElementById('shareSend');
+                return form.scrollWidth <= form.clientWidth &&
+                    form.getBoundingClientRect().bottom <= send.getBoundingClientRect().top;
+            }""",
+        )
         assert page.eval_on_selector("#shareDialog", "d=>d.scrollWidth<=d.clientWidth")
         assert page.eval_on_selector(
             "#shareSend", "b=>b.getBoundingClientRect().bottom <= innerHeight"
