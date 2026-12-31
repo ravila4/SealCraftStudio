@@ -63,6 +63,16 @@ def gift(settings):
     return sender, path, data, body
 
 
+@pytest.mark.parametrize("signature", ["Ricardo", "小林"])
+def test_postcard_subject(gift, settings, signature):
+    sender, path, data, _ = gift
+    data["signature"] = signature
+    assert post(sender, data, path + "/share").status_code == 200
+    (email,) = mail.outbox
+    assert email.subject == f"A seal for you from {signature}"
+    assert email.from_email == settings.DEFAULT_FROM_EMAIL
+
+
 def test_postcard(gift):
     sender, path, data, body = gift
     assert post(sender, data, path + "/share").status_code == 200
