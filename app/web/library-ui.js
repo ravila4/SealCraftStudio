@@ -110,15 +110,18 @@ function matchesCatalogSource(source,row){
 function matchesCatalogForm(glyph,row){
  return glyph?.character===row.reading&&matchesCatalogSource(glyph?.sourceRecord?.source,row);
 }
+function acceptsReading(target,row){
+ return !!target&&Traditional.readings(target.char).includes(row.reading);
+}
 function appliedRow(ctx,row){
  if(ctx.kind==='impressions')return !!s.whole&&matchesCatalogSource(s.whole.source,row);
  const target=targetFor(ctx);
- return target?.char===row.reading&&matchesCatalogForm(G.find(g=>g.id===target.glyph),row);
+ return acceptsReading(target,row)&&matchesCatalogForm(G.find(g=>g.id===target.glyph),row);
 }
 function cardLabels(ctx,row){
  const target=targetFor(ctx),whole=ctx.kind==='impressions';
  const ref=whole?localText('Source asset','來源圖像'):localText('Form','字形')+(row.reading?' '+row.reading:'');
- const action=whole?localText('Import source asset','匯入來源圖像'):target?.char===row.reading?localText('Apply form','套用字形'):localText('New seal with this character','以此文字新建印章');
+ const action=whole?localText('Import source asset','匯入來源圖像'):acceptsReading(target,row)?localText('Apply form','套用字形'):localText('New seal with this character','以此文字新建印章');
  const title=sourceTitle(rowSourceInfo(row));
  const context=title?' ('+title+')':'';
  return {apply:ref+context+'. '+action,info:localText('Source details for ','來源詳細資料：')+ref+context};
@@ -176,7 +179,7 @@ async function loadCatalog(ctx,manual=false){
  const serial=ctx.serial,offset=ctx.next;
  ctx.loading=true;ctx.error=false;catalogStatus(ctx);
  try{
-  const page=await api('catalog',{reading:ctx.reading,offset,kind:ctx.kind});
+  const page=await api('catalog',{reading:ctx.readings[ctx.readingIndex],offset,kind:ctx.kind});
   if(serial!==ctx.serial)return;
   if(page.nextOffset!==null&&(!Number.isInteger(page.nextOffset)||page.nextOffset<=offset))throw Error('Invalid catalog cursor');
   const rows=await groupPage(page.items.map((row,i)=>({...row,number:row.number??offset+i+1})));
@@ -187,6 +190,11 @@ async function loadCatalog(ctx,manual=false){
    ctx.keys.add(key);ctx.rows.push(row);
   }
   ctx.next=page.nextOffset;ctx.skipped+=page.skipped;ctx.loading=false;
+  if(ctx.next===null&&ctx.readingIndex+1<ctx.readings.length){
+   ctx.readingIndex++;
+   ctx.next=0;
+   if(!rows.length)return loadCatalog(ctx);
+  }
   appendCards(ctx,start);syncSelection(ctx);catalogStatus(ctx);
  }catch{
   if(serial===ctx.serial){ctx.loading=false;ctx.error=true;catalogStatus(ctx)}
@@ -198,11 +206,13 @@ function rememberCatalog(ctx){
  // from their deterministic catalog order without holding an unbounded cache.
  ctx.cache.delete(ctx.query);
  if(ctx.rows.length>240)return;
- ctx.cache.set(ctx.query,{rows:ctx.rows,next:ctx.next,skipped:ctx.skipped,scroll:resultHost(ctx).scrollTop});
+ ctx.cache.set(ctx.query,{rows:ctx.rows,next:ctx.next,readingIndex:ctx.readingIndex,skipped:ctx.skipped,scroll:resultHost(ctx).scrollTop});
  if(ctx.cache.size>4)ctx.cache.delete(ctx.cache.keys().next().value);
 }
 function resetCatalog(ctx,reading,target,kind='forms'){
- const query=JSON.stringify([kind,reading]);
+ const position=s.positions.find(q=>q.id===target);
+ const readings=kind!=='forms'?[reading]:position?.char===reading?positionReadings(position):Traditional.readings(reading);
+ const query=JSON.stringify([kind,readings]);
  if(ctx.target!==target||ctx.query!==query){ctx.selectionIntent++;ctx.selectionError=false;ctx.press=null}
  ctx.target=target;
  if(ctx.query===query){
@@ -213,6 +223,7 @@ function resetCatalog(ctx,reading,target,kind='forms'){
  ctx.serial++;ctx.query=query;ctx.reading=reading;ctx.kind=kind;ctx.loading=false;ctx.error=false;ctx.selectedIndex=-1;
  const cached=ctx.cache.get(query);
  ctx.cache.delete(query);
+ ctx.readings=readings;ctx.readingIndex=cached?.readingIndex||0;
  ctx.rows=cached?.rows||[];ctx.keys=new Set(ctx.rows.map(catalogKey));ctx.next=cached?cached.next:0;ctx.skipped=cached?.skipped||0;
  const host=resultHost(ctx);host.replaceChildren($(ctx.prefix+'Sentinel'));
  appendCards(ctx,0);host.scrollTop=cached?.scroll||0;syncSelection(ctx);catalogStatus(ctx);
@@ -221,8 +232,7 @@ function resetCatalog(ctx,reading,target,kind='forms'){
 globalThis.updateHistoricalGrid=()=>{
  if(s.whole||!p())return;
  const target=p();
- if(maker.reading!==target.char||maker.target!==target.id||maker.query===null)resetCatalog(maker,target.char,target.id);
- else syncSelection(maker);
+ resetCatalog(maker,target.char,target.id);
 };
 function openLibrary(target,kind='forms'){
  $('libraryReading').value=target?.char||'';
@@ -313,9 +323,9 @@ for(const ctx of [maker,library]){
      if(!current())return;
      [form]=SourceForms.importPack(JSON.stringify({format:'SealCraft-source-forms',version:1,forms:[record]}),G);
     }
-    if(!(target?.glyph===form.id&&target.char===row.reading)){
+    if(!(target?.glyph===form.id&&acceptsReading(target,row))){
      action('source form',()=>{
-      if(target&&s.positions.includes(target)&&target.char===row.reading)s.active=target.id;
+      if(target&&s.positions.includes(target)&&acceptsReading(target,row))s.active=target.id;
       else {s=C.create(G,row.reading);tab='advanced'}
       C.choose(s,G,form.id);
      });

@@ -430,7 +430,15 @@ function familyName(ref){
 }
 function familyId(ref){return ref.key==='local'?'local:'+ref.file.sha256:ref.key}
 function availableFamilies(){return [...builtinFamilies.map(key=>({key})),...Array.from(localFonts.values(),f=>({key:'local',file:{name:f.file.name,size:f.file.size,sha256:f.file.sha256}}))]}
-function familyOptions(ref,char){
+function positionReadings(q,target=s){
+ const tokens=target.positions.map(pos=>pos.char);
+ const preferred=Traditional.preferred(tokens)[target.positions.indexOf(q)];
+ return Traditional.readings(q.char,preferred);
+}
+function familyOptions(ref,q,target=s){
+ return positionReadings(q,target).flatMap(char=>formsForCharacter(ref,char));
+}
+function formsForCharacter(ref,char){
  if(!ref)return [];
  if(ref.key==='sealie')return getSealieAlternatives(char).map(a=>a.glyph);
  const loaded=(ref.key==='wenkai'?fullWenkai:null)||bundledTtfFonts.get(ref.key)||bundledCffFonts.get(ref.key)||localFonts.get(ref.file?.sha256);
@@ -438,6 +446,7 @@ function familyOptions(ref,char){
  return loaded?.ok?F.fontChoices(loaded,char,G):[];
 }
 async function prepareFont(ref,chars){
+ chars=[...new Set(chars.flatMap(char=>Traditional.readings(char)))];
  if(!ref)return;
  if(ref.key==='sealie'||ref.key==='wenkai')return prepareCharsForStyle(ref.key,chars);
  if(Object.hasOwn(bundledTtfManifests,ref.key))return ensureBundledTtf(ref.key);
@@ -445,14 +454,15 @@ async function prepareFont(ref,chars){
  if(ref.key==='local')return prepareCustomCff(localFonts.get(ref.file.sha256),chars);
 }
 function resolvePositionGlyph(q,target=s){
- const options=familyOptions(fontRef(target),q.char);
+ const options=familyOptions(fontRef(target),q,target);
  return options.find(g=>q.sealieCp!=null&&g.localOutline.codePoint===q.sealieCp)||options[0]||null;
 }
-function syncUnpinnedPositions(target=s){
+function syncUnpinnedPositions(target=s,refreshFallback=false){
  const ref=fontRef(target);
  if(!ref||ref.key==='local'&&!localFonts.has(ref.file.sha256))return;
  for(const q of target.positions){
-  if(C.pinned(q)||q.pendingFont||q.glyph)continue;
+  if(C.pinned(q)||q.sealieCp!=null)continue;
+  if(q.glyph&&!(refreshFallback&&q.resolved))continue;
   C.assign(q,resolvePositionGlyph(q,target),true);
  }
 }
@@ -461,7 +471,7 @@ async function applyFontChoice(ref){
  try{
   await prepareFont(ref,s.positions.map(q=>q.char));
   if(serial!==loadSerial||s!==target)return;
-  action('font',()=>C.applyFont(s,ref,s.positions.map(q=>familyOptions(ref,q.char)[0]||null)));
+  action('font',()=>C.applyFont(s,ref,s.positions.map(q=>familyOptions(ref,q)[0]||null)));
  }catch(err){if(serial===loadSerial)warnText(String(err.message||err))}
 }
 
@@ -776,13 +786,13 @@ let fontChoiceSerial=0,fontChoiceText=null,fontChoiceUser=null,fontChoiceBusy=fa
 function paintFontChoices(cur){
  const ref=fontRef();
  $('fontFamilies').innerHTML=availableFamilies().map(f=>{
-  const forms=s.positions.map(q=>familyOptions(f,q.char)[0]||null),count=forms.filter(Boolean).length;
+  const forms=s.positions.map(q=>familyOptions(f,q)[0]||null),count=forms.filter(Boolean).length;
   const trial=stateCopy();C.applyFont(trial,f,forms);
   return choice('data-font-family="'+esc(familyId(f))+'"',familyName(f),C.layered(trial,G,'family-'+f.key).svg,!!ref&&familyId(ref)===familyId(f),count+'/'+forms.length,!count);
  }).join('');
- const options=familyOptions(ref,cur.char);
+ const options=familyOptions(ref,cur);
  $('altBlock').hidden=options.length<2;
- $('altForms').innerHTML=options.map((item,i)=>choice('data-font-choice="'+esc(item.id)+'"',tr('formN')+' '+(i+1),formIcon(item),cur.glyph===item.id)).join('');
+ $('altForms').innerHTML=options.map((item,i)=>choice('data-font-choice="'+esc(item.id)+'"',item.character+' '+tr('formN')+' '+(i+1),formIcon(item),cur.glyph===item.id)).join('');
  $('fontChoiceStatus').textContent=fontChoicePartial?(lang==='zh'?'部分字型無法載入。':'Some fonts could not load.'):'';
 }
 function renderFontChoices(cur){
@@ -819,7 +829,7 @@ function quickFormCard(form,selected){
 function renderQuickForms(cur){
  // The registry keeps built-in, applied and reopened source snapshots by
  // exact form identity. Occurrences of the same character share this list.
- const forms=G.filter(g=>g.sourceRecord&&g.character===cur.char),host=$('sourceCards');
+ const forms=G.filter(g=>g.sourceRecord&&Traditional.readings(cur.char).includes(g.character)),host=$('sourceCards');
  const existing=[...host.querySelectorAll('[data-source-form]')];
  let start=existing.length;
  if(start>forms.length||existing.some((button,i)=>button.dataset.sourceForm!==forms[i]?.id)){
@@ -837,12 +847,13 @@ function renderQuickForms(cur){
 }
 function renderAdvanced(){
  $('positions').innerHTML=s.positions.map((q,i)=>{
-  const hasAlts=getSealieAlternatives(q.char).length>1;
+  const hasAlts=familyOptions(fontRef(),q).length>1;
   return '<button type="button" data-pos="'+q.id+'" class="'+(q.glyph?'':'empty')+'" aria-pressed="'+(q.id===s.active)+'" aria-label="'+esc(tr('position')+' '+(i+1)+' '+q.char)+'"><small>'+(i+1)+'</small>'+esc(q.char)+(hasAlts?'<span class="alt-dot" aria-hidden="true"></span>':'')+'</button>';
  }).join('');
  const cur=p(),curGlyph=g();
  $('selected').textContent=`${tr('position')} ${s.positions.indexOf(cur)+1} / ${s.positions.length} / ${cur.char}${curGlyph?' — '+glyphSourceName(curGlyph):''}`;
 
+ if(cur.resolved)$('selected').textContent+=(lang==='zh'?'（使用繁體字 '+cur.resolved+'）':' (using traditional '+cur.resolved+')');
  renderFontChoices(cur);
  $('positionControls').innerHTML=
   rangeHTML('pos','weightOffset','characterWeight',-4,2,.1,cur.weightOffset??0)+
@@ -924,13 +935,13 @@ $('fontFamilies').onclick=e=>{
  if(ref)applyFontChoice(ref);
 };
 $('altForms').onclick=e=>{
- const id=getCard(e,'font-choice'),cur=p(),hit=familyOptions(fontRef(),cur.char).find(g=>g.id===id);
+ const id=getCard(e,'font-choice'),cur=p(),hit=familyOptions(fontRef(),cur).find(g=>g.id===id);
  if(hit&&cur.glyph!==id)action('font variant',()=>{delete cur.sealieCp;C.assign(cur,hit,false)});
 };
 
 $('sourceCards').onclick=e=>{
  const infoId=getCard(e,'quick-info'),id=infoId||getCard(e,'source-form');
- const form=G.find(g=>g.id===id&&g.sourceRecord&&g.character===p()?.char);
+ const form=G.find(g=>g.id===id&&g.sourceRecord&&Traditional.readings(p()?.char).includes(g.character));
  if(!form)return;
  if(infoId){globalThis.showSourceDetails?.(form.sourceRecord.source,form.character,form.sourceRecord.readingStatus);return}
  if(p().glyph!==id)action('source form',()=>C.choose(s,G,id));
@@ -1168,7 +1179,7 @@ async function commitInscription(plan,map){
   const trial=C.clone(s);
   C.setText(trial,plan,map,G);
   if(S.wordRows(trial)&&S.availableModes(trial).includes('wide')&&!trial.layoutPrefs[trial.shape+':'+trial.positions.length])trial.layout='wide';
-  syncUnpinnedPositions(trial);
+  syncUnpinnedPositions(trial,true);
   record('inscription');
   s=trial;
   statusNote='';
@@ -1217,9 +1228,10 @@ function matchLabel(id){
 function renderMatches(){
  if(!pending)return;
  suggestion=S.suggestMatches(pending,choices,s.positions);
+ const preview={...s,positions:pending.tokens.map(char=>({char}))};
  $('matchCards').innerHTML=suggestion?pending.tokens.map((c,i)=>{
   const old=S.position(s,suggestion[i]);
-  const q=old?G.find(x=>x.id===old.glyph):resolvePositionGlyph({char:c},s.style);
+  const q=old?G.find(x=>x.id===old.glyph):resolvePositionGlyph(preview.positions[i],preview);
   return '<div class="match-card">'+formIcon(q)+'<strong>'+esc((i+1)+' '+c)+'</strong><small>'+esc(old?tr('keep')+' #'+(s.positions.indexOf(old)+1):tr('newPosition'))+'</small></div>';
  }).join(''):'';
  const removed=s.positions.filter(q=>!Object.values(suggestion||{}).includes(q.id));
@@ -1246,7 +1258,7 @@ $('matchDialog').addEventListener('close',()=>{
 
 // Custom local font modal (strict in-memory parsing + hash-checked design restoration)
 function openFontDialog(){renderFontDialog();$('fontDialog').showModal();$('fontClose').focus()}
-function fontCoverageList(){return userFont?.ok?s.positions.map(q=>F.fontChoices(userFont,q.char,G)[0]||null):[]}
+function fontCoverageList(){return userFont?.ok?s.positions.map(q=>familyOptions({key:'local',file:userFont.file},q)[0]||null):[]}
 function renderFontDialog(){
  $('fontSelection').textContent=S.inscriptionText(s);
  $('fontActions').hidden=!userFont?.ok;
@@ -1277,7 +1289,7 @@ $('fontFile').onchange=async()=>{
   let loaded=F.load(bytes,{name:file.name,size:file.size,lastModified:file.lastModified,sha256,bundledDefault});
   if(!loaded.ok&&loaded.code==='UNSUPPORTED_CFF_OUTLINES'){
    if(file.size>30*1024*1024){$('fontStatus').textContent=lang==='zh'?'CFF 字型檔須小於 30 MiB。':'Choose a CFF font file of 30 MiB or less.';return}
-   try{loaded=await loadCustomCff(bytes,{name:file.name,size:file.size,lastModified:file.lastModified,sha256,bundledDefault},s.positions.map(q=>q.char),s.positions.filter(q=>q.pendingFont?.file.sha256===sha256).map(q=>q.pendingFont.scalar))}
+   try{loaded=await loadCustomCff(bytes,{name:file.name,size:file.size,lastModified:file.lastModified,sha256,bundledDefault},s.positions.flatMap(q=>Traditional.readings(q.char)),s.positions.filter(q=>q.pendingFont?.file.sha256===sha256).map(q=>q.pendingFont.scalar))}
    catch{$('fontStatus').textContent=lang==='zh'?'無法解碼 CFF 字型。啟動含 fontTools 的本機伺服器後重試。':'CFF extraction unavailable. Start the local server with fontTools and try again.';return}
    if(serial!==fontLoadSerial)return;
   }
@@ -1339,7 +1351,7 @@ function glyphEvidence(q,x){
 
 $('source').onclick=()=>{
  const cur=p(),x=g();
- if(x?.sourceRecord&&globalThis.showSourceDetails){globalThis.showSourceDetails(x.sourceRecord.source,cur.char,x.sourceRecord.readingStatus);return}
+ if(x?.sourceRecord&&globalThis.showSourceDetails){globalThis.showSourceDetails(x.sourceRecord.source,x.character,x.sourceRecord.readingStatus);return}
  $('sourceTitle').textContent=tr('details');
  $('sourceBody').innerHTML=(x?formIcon(x):'')+glyphEvidence(cur,x);
  $('sourceDialog').showModal();$('sourceClose').focus();
@@ -1563,7 +1575,7 @@ async function prepareDesign(trial,registry){
    await ensureSealieScalars(sealieCps);
 
    DesignFile.restoreSealieFromShards(trial,getSealieTuple,registry,globalThis.SealCraftSealieManifest);
-   await prepareCharsForStyle('sealie',trial.positions.map(q=>q.char));
+   await prepareFont({key:'sealie'},trial.positions.map(q=>q.char));
   }
   const neededFonts=DesignFile.neededBundledFonts(trial);
   if(neededFonts.includes('wenkai')){

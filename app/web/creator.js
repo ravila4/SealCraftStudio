@@ -10,6 +10,7 @@
 })(globalThis,function(S,Wear){
 'use strict';
 
+const readings=(typeof module!=='undefined'?require('./traditional'):globalThis.Traditional).readings;
 const STYLES=['sealie','wenkai'],SHAPES=['square','rectangle','circle','oval','gourd','fish'],BORDERS=['single','double','broken','none'],DEFAULT_LOBE_FILL=.28;
 
 const PRESETS=[
@@ -70,6 +71,8 @@ function styleGlyph(gs,c,style,preferredSealieCp=null){
 }
 
 function assign(p,g,auto=true){
+ if(g&&g.character!==p.char)p.resolved=g.character;
+ else delete p.resolved;
  p.glyph=g?.id||null;p.variant='balanced';p.nodes=null;p.variantNodes={};
  p.autoForm=auto;p.fontStatus=null;p.fontFailure=null;delete p.pendingFont;delete p.sourceForm;delete p.legacyRef;
 }
@@ -97,7 +100,7 @@ function applyFont(s,selection,forms){
  s.positions.forEach((p,i)=>{
   delete p.sealieCp;
   const g=forms[i];
-  assign(p,g?.character===p.char?g:null,true);
+  assign(p,g&&readings(p.char).includes(g.character)?g:null,true);
  });
  return s;
 }
@@ -156,7 +159,7 @@ function setText(s,plan,map,gs){
 
 function choose(s,gs,id){
  const g=gs.find(q=>q.id===id),p=S.position(s);
- if(!g||g.character!==p.char)return false;
+ if(!g||!readings(p.char).includes(g.character))return false;
  if(p.glyph===id)return true;
  if(g.provenance?.bundledKey==='sealie'){
   p.sealieCp=g.localOutline.codePoint;
@@ -480,7 +483,7 @@ function stretchPlacement(m,p){
 function scene(s,gs){
  const geometry=S.faceGeometry(s),face=geometry.poly,border=borderPlan(s,face);
  const rawRegions=S.cells(s).map(r=>{
-  const p=r.position,glyph=gs.find(g=>g.id===p.glyph&&g.character===p.char);
+  const p=r.position,glyph=gs.find(g=>g.id===p.glyph&&g.character===(p.resolved||p.char));
   const body=s.shape==='fish'?clipEdge(r.poly,[geometry.fishCut,0],[geometry.fishCut,100],1):r.poly;
   return {region:r,position:p,glyph,body};
  });
@@ -566,7 +569,7 @@ function layered(s,gs,prefix='seal',options={}){
    else reliefs.push(use('relief-'+p.id,prefix+'-occ-'+p.id));
   }
   const metadata=glyph?.localOutline?'<metadata>'+esc(JSON.stringify(glyph.provenance))+'</metadata>':'';
-  slots.push(layer('occ-'+p.id,label+' ('+(neg?'intaglio':'relief')+')','<title>'+esc(label)+'</title>'+metadata+mark,' data-position="'+p.id+'" data-reading-index="'+(r.index+1)+'" data-character="'+esc(p.char)+'" data-polarity="'+p.polarity+'"'+(glyph?' data-source="'+esc(glyph.id)+'"':'')+' data-empty="'+(!glyph||!placed.valid)+'" data-fit="'+(placed.valid?placed.mode:glyph?'unfit':'empty')+'"'));
+  slots.push(layer('occ-'+p.id,label+' ('+(neg?'intaglio':'relief')+')','<title>'+esc(label)+'</title>'+metadata+mark,' data-position="'+p.id+'" data-reading-index="'+(r.index+1)+'" data-character="'+esc(p.char)+'"'+(p.resolved?' data-resolved-character="'+esc(p.resolved)+'"':'')+' data-polarity="'+p.polarity+'"'+(glyph?' data-source="'+esc(glyph.id)+'"':'')+' data-empty="'+(!glyph||!placed.valid)+'" data-fit="'+(placed.valid?placed.mode:glyph?'unfit':'empty')+'"'));
  }
  if(s.gap===0&&groundPolys.length>1){
   const path=groundPolys.map(poly=>S.polyPath(signed(poly)<0?poly.slice().reverse():poly)).join('');
@@ -599,7 +602,7 @@ function exportStatus(s,gs){
  if(s.positions.some(p=>p.pendingFont))return {allowed:false,reason:'font-reselect'};
  if(!selected.length)return {allowed:false,reason:'empty'};
  if(selected.length!==s.positions.length)return {allowed:false,reason:'missing'};
- if(selected.some(p=>!gs.some(g=>g.id===p.glyph&&g.character===p.char&&g.localOutline?.ok===true&&['local_truetype_outline','local_cff_outline','source_svg_outline'].includes(g.provenance?.originKind))))return {allowed:false,reason:'missing'};
+ if(selected.some(p=>!gs.some(g=>g.id===p.glyph&&g.character===(p.resolved||p.char)&&g.localOutline?.ok===true&&['local_truetype_outline','local_cff_outline','source_svg_outline'].includes(g.provenance?.originKind))))return {allowed:false,reason:'missing'};
  if(scene(s,gs).regions.some(r=>!r.placement.valid))return {allowed:false,reason:'unfit'};
  return {allowed:true,reason:'local-draft'};
 }
