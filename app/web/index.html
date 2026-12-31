@@ -35,44 +35,67 @@
 <header class="header">
  <a class="brand" href="/" aria-label="SealCraft"><img class="brand-mark" src="logo.svg" alt="" width="32" height="32"><span>SealCraft</span></a>
  <nav>
-  <button id="designOpen" type="button"><span data-t="designFile">Design file</span><span id="dirtyMark" class="dirty-dot" data-t="unsaved" aria-hidden="true" hidden>Unsaved changes</span></button>
+  <button id="fileTrigger" type="button" popovertarget="fileMenu">
+   <span data-t="file">File</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+   <span id="dirtyMark" class="dirty-dot" aria-hidden="true" hidden></span>
+  </button>
+  <div id="fileMenu" popover>
+   <button id="newSeal" type="button" data-t="newSeal">New seal</button>
+   <div id="designActions">
+    <hr>
+    <button id="designOpen" type="button" data-t="designOpen">Open design file…</button>
+    <button id="designSave" type="button" data-t="designSave">Download design file</button>
+    <button id="saveAsNew" type="button" data-t="saveAsNew" hidden>Save as new…</button>
+    <button id="editSeal" type="button" data-t="editSeal" hidden>Edit seal details…</button>
+   </div>
+  </div>
   <button id="mySeals" data-t="mySeals" hidden>My Seals</button>
   <button id="libraryOpen" type="button" data-t="historicalForms">Historical forms</button>
-  <button id="aboutOpen" type="button" data-t="about">About</button>
-  <a id="privacyLink" href="privacy.html" target="_blank" rel="noopener" data-t="privacy">Privacy</a>
-  <button id="language" type="button">繁體中文</button>
+  <button id="undo" type="button" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 3 11l6 6M3 11h11q6 0 6 7v1"/></svg><span class="sr-only" data-t="undo">Undo</span></button>
+  <button id="redo" type="button" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l6 6-6 6m6-6H10q-6 0-6 7v1"/></svg><span class="sr-only" data-t="redo">Redo</span></button>
+  <button id="saveQuick" type="button" hidden><span data-t="save">Save</span></button>
+  <button id="exportOpen" type="button" class="primary"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg><span data-t="exportShort">Export</span></button>
   <button id="accountOpen" type="button" aria-haspopup="dialog" hidden>Sign in</button>
-  <button id="navTrigger" type="button" popovertarget="navMenu" hidden><span aria-hidden="true">⋯</span><span class="sr-only" data-t="moreOptions">More options</span></button>
-  <div id="navMenu" popover></div>
+  <button id="navTrigger" type="button" popovertarget="navMenu"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.2m6.8 0h.2m6.8 0h.2"/></svg><span class="sr-only" data-t="moreOptions">More options</span></button>
+  <div id="navMenu" popover>
+   <button id="physicalOrderOpen" type="button" class="physical-order-entry" aria-haspopup="dialog" aria-controls="physicalOrderDialog">
+    <strong data-t="physicalOrder">Order a physical seal</strong>
+    <small data-t="physicalOrderComingSoon">Coming soon from SYUSIK</small>
+   </button>
+   <button id="language" type="button">繁體中文</button>
+   <button id="aboutOpen" type="button" data-t="about">About</button>
+   <a id="privacyLink" href="privacy.html" target="_blank" rel="noopener" data-t="privacy">Privacy</a>
+  </div>
  </nav>
 </header>
 
 <main class="studio">
+ <h1 class="sr-only" data-t="title">Craft your seal</h1>
  <section class="workspace" aria-label="Seal preview" id="workspace">
+  <svg class="paper-grain" aria-hidden="true" width="100%" height="100%">
+   <defs>
+    <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".78" numOctaves="3" stitchTiles="stitch"/></filter>
+    <pattern id="paper" width="180" height="180" patternUnits="userSpaceOnUse"><rect width="180" height="180" filter="url(#grain)"/></pattern>
+   </defs>
+   <rect width="100%" height="100%" fill="url(#paper)"/>
+  </svg>
   <div class="entry">
-  <div class="inscription-head">
-   <h1 data-t="title">Craft your seal</h1>
-   <button type="button" id="panelClose" class="quiet" data-t="close" hidden>Close</button>
-   <div class="workspace-actions"><button id="newSeal" class="quiet" type="button" data-t="newSeal">New seal</button><button id="undo" class="quiet" type="button" data-t="undo" disabled>Undo</button></div>
-  </div>
-
-  <div class="paper-note" id="status" role="status"></div>
-  <div class="fields">
-  <form id="inscription" class="inscription-form">
-   <label class="inscription-label" for="text" data-t="inscription">Name or inscription</label>
-   <div class="inscription-entry"><input id="text" maxlength="64" value="王安" autocomplete="off" spellcheck="false">
-   <button id="inscriptionApply" class="primary" data-t="apply" type="submit">Apply</button></div>
-  </form>
-
-  <button id="nameOpen" class="quiet" type="button" aria-haspopup="dialog" data-t="phoneticName">Translate to Chinese</button>
-  <div class="samples" role="group" aria-labelledby="sampleLabel">
-   <span id="sampleLabel" class="sample-label" data-t="sampleLabel">Examples</span>
-   <button type="button" data-sample="李白">李白</button>
-   <button type="button" data-sample="清風明月">清風明月</button>
-   <button type="button" data-sample="青山依舊在幾度夕陽紅">青山依舊在幾度夕陽紅</button>
-  </div>
-
-  </div>
+   <div class="fields">
+    <form id="inscription">
+     <label for="text"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4.5-1L21 6.5a1.5 1.5 0 0 0 0-2l-1.5-1.5a1.5 1.5 0 0 0-2 0L5 15.5z"/></svg><span class="sr-only" data-t="inscription">Name or inscription</span></label>
+     <input id="text" maxlength="64" value="王安" autocomplete="off" spellcheck="false">
+     <button id="inscriptionApply" data-t="apply" type="submit">Apply</button>
+    </form>
+    <button id="nameOpen" type="button" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h13M9 3v3M6 6q1 8 8 11M13 6Q11 14 3 18M13 21l4-11 4 11m-6-4h4"/></svg><span data-t="phoneticName">Translate to Chinese</span></button>
+    <button id="examplesOpen" type="button" popovertarget="examples"><span id="sampleLabel" data-t="sampleLabel">Examples</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+    <div class="samples" id="examples" popover role="group" aria-labelledby="sampleLabel">
+     <button type="button" data-sample="李白">李白</button>
+     <button type="button" data-sample="清風明月">清風明月</button>
+     <button type="button" data-sample="青山依舊在幾度夕陽紅">青山依舊在幾度夕陽紅</button>
+    </div>
+   </div>
+   <div class="paper-note" id="status" role="status"></div>
+   <p id="saveQuickStatus" role="status" hidden></p>
   <p id="loadStatus" class="hint" role="status" hidden></p>
 
   <div id="coverageBar" class="action-bar" hidden>
@@ -98,32 +121,31 @@
    <div id="guide" class="guide" hidden></div>
   </div>
 
-  <div class="move-action"><button id="moveCharacters" class="quiet" type="button" aria-pressed="false" aria-controls="guide" data-t="moveCharacters">Move characters</button></div>
-
-  <div class="delivery" id="delivery">
-   <button id="saveQuick" type="button" class="quiet" data-t="saveDesignShort">Save design</button>
-   <button id="exportOpen" type="button" class="primary" data-t="export">Export SVG</button>
-   <button id="physicalOrderOpen" type="button" class="physical-order-entry" aria-haspopup="dialog" aria-controls="physicalOrderDialog">
-    <strong data-t="physicalOrder">Order a physical seal</strong>
-    <small data-t="physicalOrderComingSoon">Coming soon from SYUSIK</small>
-   </button>
-   <p id="saveQuickStatus" role="status" hidden></p>
+  <div class="preview-tools">
+   <label class="zoom">
+    <span class="sr-only" data-t="zoom">Zoom</span>
+    <select id="zoom">
+     <option value="75">75%</option>
+     <option value="100" selected>100%</option>
+     <option value="125">125%</option>
+    </select><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>
+   </label>
+   <button id="moveCharacters" type="button" aria-pressed="false" aria-controls="guide"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/></svg><span>Move</span></button>
+   <button id="expand" type="button" aria-pressed="false" aria-controls="tools"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg><span class="sr-only" data-t="fullPreview">Full preview</span></button>
   </div>
  </section>
 
  <section class="tools" id="tools" aria-label="Design controls">
-  <div class="tools-top">
   <div class="tabs" role="group" aria-label="Design tools" id="tabs">
-   <button type="button" data-tab="face" aria-pressed="true" data-t="face">Face</button>
-   <button id="advanced" type="button" data-tab="advanced" aria-pressed="false" data-t="characters">Characters</button>
-   <button type="button" data-tab="layout" aria-pressed="false" data-t="layout">Layout</button>
-   <button type="button" data-tab="style" aria-pressed="false" data-t="style">Style</button>
-   <button type="button" data-tab="finish" aria-pressed="false" data-t="finish">Finish</button>
+   <button type="button" data-tab="face" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M7 7h10v10H7Z"/></svg><span data-t="face">Face</span></button>
+   <button id="advanced" type="button" data-tab="advanced" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h13M9 3v3M6 6q1 8 8 11M13 6Q11 14 3 18M13 21l4-11 4 11m-6-4h4"/></svg><span data-t="characters">Characters</span></button>
+   <button type="button" data-tab="layout" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v18H3Zm11 0h7v7h-7Zm0 11h7v7h-7Z"/></svg><span data-t="layout">Layout</span></button>
+   <button type="button" data-tab="style" aria-pressed="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m6 0h8M3 17h8m6 0h4M13 7a3 3 0 1 0-6 0 3 3 0 1 0 6 0m4 10a3 3 0 1 0-6 0 3 3 0 1 0 6 0"/></svg><span data-t="style">Style</span></button>
+   <button type="button" data-tab="finish" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13a9 9 0 1 1 18-1 9 9 0 0 1-18 1M12 3v18M15 7h.1M18 10h.1M15 13h.1M18 16h.1M15 18h.1"/></svg><span data-t="finish">Finish</span></button>
   </div>
-  </div>
-
+  <button id="resizePanel" type="button" aria-pressed="false" aria-controls="editor"><span class="sr-only" data-t="resizePanel">Enlarge controls</span></button>
   <div id="editor" role="region" tabindex="-1">
-  <section id="facePanel" class="panel" data-panel="face">
+  <section id="facePanel" class="panel" data-panel="face" hidden>
    <div class="panel-head"><h2 id="facePanelTitle" data-t="chooseFace">Choose a face</h2></div>
    <div id="shapes" class="choice-grid shape-grid"></div>
    <button id="customOpen" type="button" class="quiet custom-upload" data-t="uploadCustom">Upload custom…</button>
@@ -173,39 +195,44 @@
      <button id="layoutReset" type="button" class="quiet" data-t="resetLayout">Reset layout</button>
     </div>
    </details>
+  </section>
+
+  <section id="stylePanel" class="panel" data-panel="style">
+   <div class="panel-head">
+    <h2 id="stylePanelTitle" data-t="inkStyle">Ink style</h2>
+    <button id="styleReset" type="button" class="reset"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4 10a8 8 0 1 1 1 7"/></svg><span data-t="reset">Reset</span></button>
+   </div>
+   <div id="polarities" class="choice-grid polarity-grid"></div>
+   <div id="styleControls"></div>
+   <div id="borderControls"></div>
+   <details id="individualInk"><summary data-t="individualInk">Individual character ink</summary><div id="occurrenceInk" class="occurrence-ink"></div></details>
+   <h3 data-t="chooseStyle">Weight presets</h3>
+   <div id="stylePresets" class="choice-grid style-grid"></div>
    <h3 data-t="border">Border</h3>
    <div id="borders" class="choice-grid border-grid"></div>
    <p id="borderNote" class="hint" hidden></p>
-   <div id="borderControls"></div>
-  </section>
-
-  <section id="stylePanel" class="panel" data-panel="style" hidden>
-   <div class="panel-head"><h2 id="stylePanelTitle" data-t="polarityTitle">Ink polarity</h2></div>
-   <div id="polarities" class="choice-grid polarity-grid"></div>
-   <details id="individualInk"><summary data-t="individualInk">Individual character ink</summary><div id="occurrenceInk" class="occurrence-ink"></div></details>
-   <div class="panel-head stroke-style-head"><h2 data-t="chooseStyle">Weight presets</h2></div>
-   <div id="stylePresets" class="choice-grid style-grid"></div>
-   <div id="styleControls"></div>
   </section>
 
   <section id="finishPanel" class="panel" data-panel="finish" hidden>
-   <div class="panel-head"><h2 id="finishPanelTitle" data-t="chooseFinish">Texture &amp; wear</h2></div>
+   <div class="panel-head">
+    <h2 id="finishPanelTitle" data-t="chooseFinish">Texture &amp; wear</h2>
+    <button id="finishReset" type="button" class="reset"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v6h6M4 10a8 8 0 1 1 1 7"/></svg><span data-t="reset">Reset</span></button>
+   </div>
    <div id="finishControls"></div>
    <div class="button-row">
     <button id="variation" type="button" class="quiet" data-t="variation">New variation</button>
-    <button id="finishReset" type="button" class="quiet" data-t="resetFinish">Reset finish</button>
    </div>
   </section>
 
   <section id="advancedPanel" class="panel advanced-panel" data-panel="advanced" hidden>
    <div class="panel-head">
-    <h2 id="advancedPanelTitle" data-t="advanced">Edit characters</h2>
+    <h2 id="advancedPanelTitle" data-t="fontFamily">Font for the inscription</h2>
+    <button id="fontPositionOpen" type="button" class="quiet" data-t="addLocalFont">Add local font</button>
    </div>
    <div id="fontFamilyBlock">
-    <div class="comparison-head"><h3 data-t="fontFamily">Font for the inscription</h3><button id="fontPositionOpen" type="button" class="quiet" data-t="addLocalFont">Add local font</button></div>
-    <p class="hint" data-t="fontReplacement">Choosing a font replaces all forms, including historical choices. Undo restores them.</p>
     <p id="fontChoiceStatus" class="hint" role="status"></p>
     <div id="fontFamilies" class="choice-grid font-families"></div>
+    <p class="hint" data-t="fontReplacement">Choosing a font replaces all forms, including historical choices. Undo restores them.</p>
    </div>
    <div id="positions" class="positions" aria-label="Reading sequence"></div>
    <p id="selected" class="selection-label" role="status"></p>
@@ -347,10 +374,10 @@
 
 <dialog id="newSealDialog" aria-labelledby="newSealTitle">
  <h2 id="newSealTitle" data-t="newSeal">New seal</h2>
- <p data-t="newUnsaved">You have unsaved work. Save your design before starting a new seal, or discard the changes. Undo can recover the previous design during this session.</p>
+ <p data-t="newUnsaved">You have unsaved changes. You can recover this seal with Undo during this session.</p>
  <p id="newStatus" class="hint" role="status"></p>
  <div class="button-row">
-  <button id="newSave" type="button" class="primary" data-t="saveAndNew">Save and start new</button>
+  <button id="newSave" type="button" class="primary">Download and start new</button>
   <button id="newDiscard" type="button" class="quiet" data-t="discardAndNew">Discard and start new</button>
   <button id="newCancel" type="button" class="quiet" data-t="cancel">Cancel</button>
  </div>
@@ -425,29 +452,26 @@
 <dialog id="sealSave" aria-labelledby="sealHeading">
  <div class="dialog-head"><h2 id="sealHeading" data-t="saveMine"></h2><button id="sealCancel" class="quiet" data-t="cancel"></button></div>
  <form id="sealEdit">
-  <label class="field"><span data-t="sealTitle"></span><input name="title" maxlength="120" required></label>
-  <label class="field"><span data-t="englishName"></span><input name="englishName" maxlength="120"></label>
-  <label class="field"><span data-t="chineseName"></span><input name="chineseName" maxlength="120"></label>
-  <label class="field"><span data-t="description"></span><textarea name="description" maxlength="2000" rows="3"></textarea></label>
-  <label class="field"><span data-t="sealState"></span><select name="status"><option value="draft" data-t="inProgress"></option><option value="finished" data-t="sealFinished"></option></select></label>
+  <div class="seal-fields">
+   <label class="field"><span data-t="sealTitle"></span><input name="title" maxlength="120" required></label>
+   <label class="field"><span data-t="englishName"></span><input name="englishName" maxlength="120"></label>
+   <label class="field"><span data-t="chineseName"></span><input name="chineseName" maxlength="120"></label>
+   <label class="field"><span data-t="description"></span><textarea name="description" maxlength="2000" rows="2"></textarea></label>
+   <label class="field"><span data-t="sealState"></span><select name="status"><option value="draft" data-t="inProgress"></option><option value="finished" data-t="sealFinished"></option></select></label>
+  </div>
   <p id="sealFeedback" role="status"></p>
   <div class="button-row"><button id="sealSubmit" class="primary" data-t="saveMine"></button><button id="sealCopy" data-t="saveCopy"></button></div>
  </form>
 </dialog>
+<input type="file" id="designInput" accept=".json,application/json" hidden>
 <dialog id="designDialog" aria-labelledby="designTitle">
  <div class="dialog-head">
-  <h2 id="designTitle" data-t="designTitle">Save or open a design file</h2>
+  <h2 id="designTitle" data-t="designTitle">Open design file</h2>
   <button id="designClose" class="quiet" type="button" aria-label="Close">×</button>
  </div>
- <p class="hint" data-t="designExplain">Saves your editable seal settings locally (.sealcraft.json). Bundled fonts restore automatically; custom local fonts must be reselected by matching file.</p>
- <button id="designSave" class="primary" type="button" data-t="designSave">Save design file</button>
- <hr>
- <label class="field">
-  <span data-t="designChoose">Open a saved design (.sealcraft.json)</span>
-  <input type="file" id="designInput" accept=".json,application/json">
- </label>
+ <p class="hint" data-t="designExplain">Bundled fonts restore automatically. For custom fonts, select the original font file again.</p>
  <p id="designPreview" class="hint"></p>
- <button id="designApply" class="quiet" type="button" disabled data-t="designApply">Open design</button>
+ <button id="designApply" class="primary" type="button" disabled data-t="designApply">Open design</button>
  <p id="designStatus" class="hint" role="status"></p>
 </dialog>
 <dialog id="libraryDialog">

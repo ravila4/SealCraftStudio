@@ -25,7 +25,13 @@ async function main() {
     const el = id => page.locator('#'+id);
     const trigger = el('physicalOrderOpen');
     const dialog = el('physicalOrderDialog');
-    const click = id => el(id).click();
+    const click = async id => {
+      const button = el(id);
+      await page.waitForFunction(() => $('navMenu').contains($('designOpen')) === (innerWidth<960));
+      const menu = await button.evaluate(node => node.closest('[popover]')?.id);
+      if(menu) await page.locator('[popovertarget="'+menu+'"]').click();
+      await button.click();
+    };
     const choice = key => dialog.locator(`[data-physical-choice="${key}"]`);
     // Option-Tab includes buttons in macOS WebKit's keyboard navigation.
     const tabKey = browserName==='webkit' && process.platform==='darwin'?'Alt+Tab':'Tab';
@@ -50,11 +56,13 @@ async function main() {
     await page.goto(pathToFileURL(path.join(__dirname,'../web/index.html')).href);
     await wait(() => page.evaluate(() => typeof s!=='undefined' && s.positions.every(q=>q.glyph)), 'Starter outlines did not load');
     assert.equal(await page.locator('.brand').evaluate(a=>a.href),page.url());
-    assert.match(await trigger.innerText(),/Coming soon/);
+    assert.match(await trigger.textContent(),/Coming soon/);
     for(const key of ['face','advanced','layout','style','finish']) {
       await tab(key);
+      await click('navTrigger');
       assert(await trigger.isVisible());
-      assert(await el('saveQuick').isEnabled());
+      await page.keyboard.press('Escape');
+      assert(await el('designSave').isEnabled());
       assert(await el('exportOpen').isEnabled());
     }
 
@@ -66,6 +74,7 @@ async function main() {
     assert.equal(draft.tab,'face');
     assert(draft.dirty && JSON.parse(draft.undo).length>0);
     const requestCount = requests.length, downloadCount = downloads.length;
+    await el('navTrigger').press('Enter');
     await trigger.press('Enter');
     await focused('physicalOrderClose');
     assert(await dialog.isVisible());
@@ -82,24 +91,24 @@ async function main() {
       assert.deepEqual(await snapshot(),draft);
     }
     await page.keyboard.press('Escape');
-    await focused('physicalOrderOpen');
+    await focused('navTrigger');
     assert(!await dialog.isVisible());
     assert.deepEqual(await snapshot(),draft);
-    await trigger.click();
+    await click('physicalOrderOpen');
     assert.equal(await dialog.locator('[aria-pressed="true"]').count(),0);
     assert.equal(await el('physicalOrderStatus').innerText(),'No orders, messages or design files are sent.');
     await click('physicalOrderDone');
-    await focused('physicalOrderOpen');
+    await focused('navTrigger');
     assert.deepEqual(await snapshot(),draft);
-    await trigger.click();
+    await click('physicalOrderOpen');
     await click('physicalOrderClose');
-    await focused('physicalOrderOpen');
+    await focused('navTrigger');
     assert.deepEqual(await snapshot(),draft);
     assert.equal(requests.length,requestCount,'Order preview requested a resource');
     assert.equal(downloads.length,downloadCount,'Order preview triggered a download');
 
     // Existing Save/Export validation and Undo remain in charge of the editor.
-    await click('saveQuick');
+    await click('designSave');
     assert.match(await el('saveQuickStatus').innerText(),/Apply your typed inscription/);
     await click('exportOpen');
     assert(await el('artExport').isDisabled());
@@ -121,7 +130,7 @@ async function main() {
     assert.equal(await page.evaluate(()=>s.wear),originalWear);
     await adjustWear();
     const artwork = await page.evaluate(()=>C.artworkSVG(s,G,false,globalThis.SealUnicodeNotice));
-    const design = await download('saveQuick');
+    const design = await download('designSave');
     assert.equal(design.name,'sealcraft-design.sealcraft.json');
     assert.equal(JSON.parse(await fs.readFile(design.file,'utf8')).format,'SealCraft-design');
     assert(!await page.evaluate(()=>designIsDirty()));
@@ -154,88 +163,88 @@ async function main() {
           art.top>=document.querySelector('header').getBoundingClientRect().bottom &&
           art.bottom<=innerHeight && art.height>=80 &&
           $('art').contains(document.elementFromPoint(art.x+art.width/2,art.y+art.height/2)) &&
-          (!phone || (tabs.bottom<=innerHeight && tabs.top>=innerHeight-100)) &&
-          [...document.querySelectorAll('.studio,.workspace,#editor,.tabs button,.delivery')]
+          (phone ? tabs.bottom<=innerHeight && tabs.top>=innerHeight-100 : tabs.left>=art.right) &&
+          [...document.querySelectorAll('.studio,.workspace,#editor,.tabs button,header')]
             .every(e=>e.scrollWidth<=e.clientWidth+1);
-      },phone),JSON.stringify(page.viewportSize()));
+      },phone),JSON.stringify(await page.evaluate(() => ({
+        width:innerWidth, height:innerHeight, artHeight:$('art').clientHeight,
+        tabs:$('tabs').getBoundingClientRect().toJSON(),
+        page:[document.documentElement.scrollWidth,document.documentElement.scrollHeight],
+        art:$('art').getBoundingClientRect().toJSON(),
+        entry:document.querySelector('.entry').innerText,
+        overflow:[...document.querySelectorAll('.studio,.workspace,#editor,.tabs button,header')]
+          .filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.id||e.className)
+      }))));
     };
-    for(const [width,height] of [[320,568],[390,844],[667,320],[844,390],[320,360],[320,320]]){
+    for(const [width,height] of [[320,568],[390,844],[667,320],[844,390],[320,360],[320,320],[800,600],[1024,480],[1440,900]]){
       await page.setViewportSize({width,height});
-      await el('editor').waitFor({state:'hidden',timeout:1500});
-      await fits(true);
+      await page.waitForFunction(() => $('navMenu').contains($('designOpen')) === (innerWidth<960));
+      const phone = width<560 || (width<850 && height>540);
+      await fits(phone);
       for(const key of ['face','advanced','layout','style','finish']){
         const button=page.locator('[data-tab='+key+']');
         await button.tap();
         assert(await el(key+'Panel').isVisible());
-        assert.equal(await trigger.isVisible(),key==='finish');
+        await reachable(el('exportOpen'));
+        await click('navTrigger');
+        await reachable(trigger);
+        await page.keyboard.press('Escape');
         await el('editor').evaluate(e=>e.scrollTop=e.scrollHeight);
-        await fits(true);
+        await fits(phone);
         await reachable(button);
       }
+      await el('expand').press('Enter');
+      assert(await el('tools').isHidden());
       await page.keyboard.press('Escape');
-      assert(!await trigger.isVisible());
-      assert.equal(await page.evaluate(()=>document.activeElement.dataset.tab),'finish');
-      await page.keyboard.press('Enter');
+      await focused('expand');
+      assert(await el('finishPanel').isVisible());
+      await page.locator('[data-tab=finish]').press('Enter');
       await focused('editor');
       await page.keyboard.press(tabKey);
-      await focused('saveQuick');
-      await reachable(el('panelClose'));
-      await click('panelClose');
-      assert(!await trigger.isVisible());
+      await focused('finishReset');
       await tab('layout');
       await tab('layout');
-      assert(!await el('layoutPanel').isVisible());
-    }
-    for(const [width,height] of [[800,600],[1024,480],[1440,900]]){
-      await page.setViewportSize({width,height});
-      await trigger.waitFor();
-      assert(await el('workspace').locator('#exportOpen').isVisible());
-      await fits(false);
-      await reachable(trigger);
+      assert(await el('layoutPanel').isVisible());
     }
     await tab('style');
     await el('exportOpen').focus();
     await page.setViewportSize({width:375,height:667});
-    await el('panelClose').waitFor();
-    assert(await el('finishPanel').isVisible());
+    assert(await el('stylePanel').isVisible());
     await focused('exportOpen');
     await page.keyboard.press('Enter');
     await focused('exportClose');
     await page.keyboard.press('Escape');
     await focused('exportOpen');
-    await page.keyboard.press('Escape');
-    assert(!await trigger.isVisible());
     await el('art').tap();
     assert(await el('advancedPanel').isVisible());
     assert(await el('guide').isVisible());
     await page.keyboard.press('Escape');
-    assert(!await el('guide').isVisible());
-    await page.setViewportSize({width:1280,height:900});
-    await trigger.waitFor();
+    await el('guide').waitFor({state:'hidden'});
     const measureFinish = async (width,height) => {
       await page.setViewportSize({width,height});
-      await page.waitForFunction(()=>$('finishPanel').contains($('delivery')));
       if(!await el('finishPanel').isVisible())await tab('finish');
+      await click('navTrigger');
       await reachable(trigger);
+      await page.keyboard.press('Escape');
       await reachable(el('finishReset'));
       await fits(true);
     };
     for(const language of ['en','zh']) {
       await page.setViewportSize({width:1280,height:900});
-      await el('language').waitFor({state:'visible'});
+      await el('fileTrigger').waitFor({state:'visible'});
       if(language==='zh') await click('language');
       await tab('finish');
-      assert.match(await trigger.innerText(),language==='en'?/Coming soon/:/即將推出/);
+      assert.match(await trigger.textContent(),language==='en'?/Coming soon/:/即將推出/);
       await el('text').fill('王安');
-      await click('saveQuick');
+      await click('designSave');
       assert.match(await el('saveQuickStatus').innerText(),language==='en'?/Apply your typed inscription/:/請先套用/);
       for(const [width,height] of [[390,844],[360,740],[320,568]]) await measureFinish(width,height);
       await page.setViewportSize({width:1280,height:900});
       await el('text').fill('大吉');
-      await download('saveQuick');
+      await download('designSave');
       assert.match(await el('saveQuickStatus').innerText(),language==='en'?/download started/:/已開始下載/);
       for(const [width,height] of [[390,844],[360,740],[320,568]]) await measureFinish(width,height);
-      await el('saveQuickStatus').evaluate(node=>node.style.fontSize='34px');
+      await el('saveQuickStatus').evaluate(node=>node.style.fontSize='40px');
       assert(await el('saveQuickStatus').evaluate(node=>node.getBoundingClientRect().height>parseFloat(getComputedStyle(node).lineHeight)*1.5));
       await measureFinish(320,568);
       await el('saveQuickStatus').evaluate(node=>node.style.removeProperty('font-size'));
@@ -247,7 +256,7 @@ async function main() {
       for(const [width,height] of [[390,844],[360,740],[320,568]]) await measureFinish(width,height);
       await page.setViewportSize({width:320,height:360});
       const before = await snapshot();
-      await trigger.click();
+      await click('physicalOrderOpen');
       await focused('physicalOrderClose');
       assert(await dialog.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
       const dialogHeight=await dialog.evaluate(node=>({scrollHeight:node.scrollHeight,clientHeight:node.clientHeight}));
@@ -265,7 +274,7 @@ async function main() {
       await focused('physicalOrderDone');
       assert(await visibleFocus(),'Reverse wrapped focus is outside the visible dialog');
       await page.keyboard.press('Escape');
-      await focused('physicalOrderOpen');
+      await focused('navTrigger');
       assert.deepEqual(await snapshot(),before);
     }
     await page.setViewportSize({width:1280,height:900});
@@ -278,27 +287,27 @@ async function main() {
       await el('moveCharacters').press('Enter');
       await el('guide').waitFor();
       await page.setViewportSize({width:375,height:667});
-      await el('panelClose').waitFor();
+      await el('resizePanel').waitFor();
       assert(await page.evaluate(()=>$('localTransforms').open&&document.activeElement.matches('#guide path')));
       await page.keyboard.press('Escape');
-      await el('editor').waitFor({state:'hidden'});
+      await el('guide').waitFor({state:'hidden'});
       await tab('face');
       assert(await page.evaluate(()=>$('shapeDetails').open));
       await page.locator('#shapeDetails summary').press('Enter');
       await page.keyboard.press('Escape');
       for(const [width,height] of [[320,320],[320,568],[375,667],[568,320],[844,390],[800,501],[800,600],[959,720],[1024,480]]){
         await page.setViewportSize({width,height});
-        const phone=width<800||height<=500&&width<960;
-        await el('editor').waitFor({state:phone?'hidden':'visible'});
+        const phone=width<560 || (width<850 && height>540);
+        assert.equal(await el('resizePanel').isVisible(),phone);
         await el('text').fill('王王');
         await el('text').press('Enter');
         await click('matchCancel');
         await el('status').waitFor();
         assert(await page.evaluate(phone=>{
           const status=$('status').getBoundingClientRect(),art=$('art').getBoundingClientRect();
-          const editorFirst=$('editor').compareDocumentPosition($('tabs')) & Node.DOCUMENT_POSITION_FOLLOWING;
+          const tabs=$('tabs').getBoundingClientRect(),editor=$('editor').getBoundingClientRect();
           const field=$("text").getBoundingClientRect(), entry=document.querySelector(".entry").getBoundingClientRect();
-          return field.top>=entry.top && field.bottom<=entry.bottom && Boolean(editorFirst)===phone && status.height>0 &&
+          return field.top>=entry.top && field.bottom<=entry.bottom && (phone ? tabs.top>=editor.bottom-1 : tabs.bottom<=editor.top+1) && status.height>0 &&
             (status.bottom<=art.top || status.top>=art.bottom || status.right<=art.left || status.left>=art.right);
         },phone),JSON.stringify({width,height,chinese}));
         await tab('style');
@@ -330,15 +339,14 @@ async function main() {
         await reachable(el('pos-dy'));
         await reachable(el('positionReset'));
         if(phone){
-          assert.equal(await el('panelClose').innerText(),chinese?'關閉':'Close');
           await page.keyboard.press('Escape');
-          assert(await el('editor').isHidden());
+          await el('guide').waitFor({state:'hidden'});
+          await focused('moveCharacters');
           await page.locator('[data-tab=finish]').press('Enter');
           await page.keyboard.press(tabKey);
-          await focused('saveQuick');
+          await focused('finishReset');
           await el('finishReset').press(tabKey);
-          assert.equal(await page.evaluate(()=>document.activeElement.dataset.tab),'face');
-          await page.keyboard.press('Escape');
+          await focused('global-borderVariation');
         }else await click('moveCharacters');
         await click('undo');
       }

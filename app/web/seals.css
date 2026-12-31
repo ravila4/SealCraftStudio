@@ -21,6 +21,21 @@
 #sealInfo{color:var(--muted)}
 #sealFeedback,#sealError{color:var(--red)}
 #sealEdit textarea{resize:vertical}
+#sealSave[open],#sealEdit{display:flex;flex-direction:column;min-height:0}
+#sealSave .dialog-head{margin-bottom:8px}
+#sealSave .dialog-head button{font-size:15px}
+#sealEdit .seal-fields{overflow-y:auto;min-height:76px;padding:0 2px 4px}
+#sealEdit .field{margin-top:10px}
+#sealEdit .field:first-child{margin-top:0}
+#sealEdit #sealFeedback:not(:empty){margin-top:8px}
+#sealSave.quick-save{width:auto}
+#sealSave.quick-save .dialog-head,#sealSave.quick-save .seal-fields,#sealSave.quick-save .button-row{display:none}
+#sealSave.quick-save #sealFeedback{color:var(--ink);margin:0}
+@media(max-width:520px){
+ #sealSave{padding:14px}
+ #sealEdit input,#sealEdit textarea,#sealEdit select{font-size:16px}
+ #sealEdit .button-row button{flex:auto}
+}
 @media(max-width:850px){
  .seal-tools{grid-template-columns:repeat(3,minmax(0,1fr))}
  .seal-tools label:first-child{grid-column:1/-1}

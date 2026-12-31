@@ -96,9 +96,9 @@ def navigation(browser, origin):
     for width, height in [(320, 568), (667, 320), (800, 600), (959, 720), (1280, 720)]:
         page.set_viewport_size({"width": width, "height": height})
         trigger = page.locator("#navTrigger")
-        trigger.wait_for(state="visible" if width < 960 else "hidden")
-        if width < 800 and not page.locator("#editor").is_visible():
-            page.click('[data-tab="face"]')
+        trigger.wait_for(state="visible")
+        page.locator("#fileTrigger").wait_for(state="hidden" if width < 960 else "visible")
+        assert not page.is_visible("#saveQuick")
         page.locator("#editor").evaluate("e => e.scrollTop = e.scrollHeight")
         assert page.evaluate("""() => {
             const header = document.querySelector('header');
@@ -140,29 +140,24 @@ def exercise(browser, origin, chinese, key, width):
     context, page, errors, wait = studio(browser, origin, key, width)
 
     def click(name):
-        if name in ("saveQuick", "exportOpen") and not page.locator("#" + name).is_visible():
-            page.click('[data-tab="finish"]')
-        page.locator("#" + name).click()
+        target = page.locator("#" + name)
+        menu = target.evaluate("button => button.closest('[popover]')?.id")
+        if menu:
+            page.click(f'[popovertarget="{menu}"]')
+        target.click()
 
-    def inscription():
-        if page.locator("#panelClose").is_visible():
-            click("panelClose")
-
-    def nav(name):
-        if width < 800:
-            click("navTrigger")
-        click(name)
-
+    page.wait_for_selector("#accountOpen.account-avatar", state="attached")
+    assert page.is_visible("nav > #saveQuick")
+    assert page.is_visible("#accountOpen") == (width >= 960)
     if chinese:
-        nav("language")
-    page.wait_for_selector("#accountOpen.account-avatar")
+        click("language")
     click("accountOpen")
     assert page.inner_text('#accountDialog a[href="privacy.html"]') == (
         "隱私權聲明" if chinese else "Privacy notice"
     )
     click("accountClose")
     page.set_viewport_size({"width": width, "height": 320})
-    nav("aboutOpen")
+    click("aboutOpen")
     assert page.inner_text('#aboutDialog a[href="/source-credits"]') == (
         "歷史字形來源與授權" if chinese else "Historical forms source credits"
     )
@@ -198,7 +193,7 @@ def exercise(browser, origin, chinese, key, width):
     page.wait_for_selector("#aboutOpen:focus, #navTrigger:focus")
     page.set_viewport_size({"width": width, "height": 850})
     assert page.text_content("#mySeals") == ("我的印章" if chinese else "My Seals")
-    nav("mySeals")
+    click("mySeals")
     page.wait_for_selector("#sealsEmpty")
     assert page.locator("#sealsHeading").inner_text() == (
         "我的印章" if chinese else "My Seals"
@@ -206,9 +201,9 @@ def exercise(browser, origin, chinese, key, width):
     click("sealsClose")
     page.fill("#text", "安王")
     click("saveQuick")
-    assert page.inner_text("#saveQuick") == ("儲存至我的印章" if chinese else "Save to My Seals")
+    assert page.inner_text("#saveQuick") == ("儲存" if chinese else "Save")
+    assert page.is_visible("#saveQuick #dirtyMark")
     assert page.input_value("#text") == "安王" and page.evaluate("designIsDirty()")
-    inscription()
     page.press("#text", "Enter")
     wait("s.inscriptionText==='安王'")
     click("saveQuick")
@@ -223,7 +218,7 @@ def exercise(browser, origin, chinese, key, width):
     wait("!designIsDirty()")
     raw = page.evaluate("DesignFile.encode(s,G)")
     click("newSeal")
-    nav("mySeals")
+    click("mySeals")
     for term in ["fox", "longevity", "長壽", "安王", "garden"]:
         page.fill("#sealQuery", term)
         assert page.locator(".saved-card").count() == 1
@@ -247,12 +242,12 @@ def exercise(browser, origin, chinese, key, width):
     click("sealOpen")
     wait("s.inscriptionText==='安王'")
     assert page.evaluate("DesignFile.encode(s,G)") == raw
-    click("saveQuick")
+    click("editSeal")
     page.fill("#sealEdit [name=chineseName]", "安王")
     page.select_option("#sealEdit [name=status]", "finished")
     click("sealSubmit")
     page.wait_for_selector("#sealEdit", state="hidden")
-    nav("mySeals")
+    click("mySeals")
     page.select_option("#sealFilter", "finished")
     assert separator in page.inner_text(".saved-card small")
     page.click(".saved-card")
@@ -261,20 +256,18 @@ def exercise(browser, origin, chinese, key, width):
     assert page.locator(".saved-card").evaluate("e=>e===document.activeElement")
     click("sealsClose")
     # A stale tab sees a conflict and can save a separate copy.
-    inscription()
     page.fill("#text", "王王")
     page.press("#text", "Enter")
     click("matchApply")
     wait("s.inscriptionText==='王王'")
-    click("saveQuick")
     page.route("**/seals/*", lambda route: route.fulfill(status=409, json={}), times=1)
-    click("sealSubmit")
+    click("saveQuick")
     wait("$('sealFeedback').textContent===tr('sealConflict')")
     assert page.evaluate("designIsDirty()")
     click("sealCopy")
     page.wait_for_selector("#sealEdit", state="hidden")
     wait("!designIsDirty()")
-    nav("mySeals")
+    click("mySeals")
     page.wait_for_selector(".saved-card:nth-child(2)")
     assert page.locator(".saved-card").count() == 2
     click("sealsClose")
@@ -287,11 +280,12 @@ def exercise(browser, origin, chinese, key, width):
     assert "<svg" in svg.value.path().read_text()
     if page.locator("#exportDialog").is_visible():
         click("exportClose")
-    nav("designOpen")
     with page.expect_download() as download:
         click("designSave")
     assert download.value.path().read_text() == raw
-    page.set_input_files("#designInput", download.value.path())
+    with page.expect_file_chooser() as picker:
+        click("designOpen")
+    picker.value.set_files(download.value.path())
     click("designApply")
     page.wait_for_selector("#designDialog", state="hidden")
     click("saveQuick")
@@ -299,7 +293,6 @@ def exercise(browser, origin, chinese, key, width):
     page.keyboard.press("Escape")
     click("undo")
     assert page.evaluate("savedSeals.current()?.title") == "Fox"
-    inscription()
     page.fill("#text", "未套用")
     page.once("dialog", lambda dialog: dialog.dismiss())
     click("accountOpen")
@@ -310,8 +303,9 @@ def exercise(browser, origin, chinese, key, width):
     page.wait_for_selector("#accountOpen.account-avatar", state="detached")
     assert not page.locator("#mySeals").is_visible()
     assert page.evaluate("!savedSeals.current() && !history.length")
+    assert not page.is_visible("#saveQuick")
     with page.expect_download() as local:
-        click("saveQuick")
+        click("designSave")
     assert local.value.suggested_filename.endswith(".sealcraft.json")
     assert not errors, errors
     context.close()
@@ -330,9 +324,15 @@ def regression(browser, origin, keys, case):
         run("document.dispatchEvent(new Event('visibilitychange'))")
         wait(f"$('accountAddress').textContent==='{name}@example.invalid'")
 
+    def file_action(name):
+        page.click("#fileTrigger")
+        page.click("#" + name)
+
     def save():
+        first = run("!savedSeals.current()")
         page.click("#saveQuick")
-        page.click("#sealSubmit")
+        if first:
+            page.click("#sealSubmit")
 
     # Hold a response only after the database has committed.
     def delay(method):
@@ -410,11 +410,11 @@ def regression(browser, origin, keys, case):
             private_source()
             save()
             wait("!!savedSeals.current()")
-            page.click("#newSeal")
+            file_action("newSeal")
             assert run("!G.some(g=>g.sourceRecord?.id==='private')")
         if case.startswith("file-"):
             raw = run("DesignFile.encode(s,G)")
-            page.click("#designOpen")
+            file_action("designOpen")
             page.set_input_files(
                 "#designInput",
                 {
@@ -473,7 +473,7 @@ def regression(browser, origin, keys, case):
         assert run("designIsDirty() && !$('undo').disabled")
         assert run("history.length") == (1 if case == "after-private" else depth)
         with page.expect_download() as local:
-            page.click("#saveQuick")
+            file_action("designSave")
         assert local.value.path().read_text() == raw
         page.click("#undo")
         assert run("s.positions[0].scale") == before
@@ -555,9 +555,8 @@ def regression(browser, origin, keys, case):
             assert run(
                 "!history.length && !$('accountAddress').textContent && !$('sealGrid').childElementCount"
             )
-            page.click("#designOpen")
             with page.expect_download() as export:
-                page.click("#designSave")
+                file_action("designSave")
             assert (
                 json.loads(export.value.path().read_text())["state"]["inscriptionText"]
                 == "王安"
@@ -671,7 +670,7 @@ def regression(browser, origin, keys, case):
             )
             assert run("!history.length && $('text').value==='王安'")
             with page.expect_download() as local:
-                page.click("#saveQuick")
+                file_action("designSave")
             assert (
                 json.loads(local.value.path().read_text())["state"]["inscriptionText"]
                 == "王安"
@@ -717,7 +716,7 @@ def regression(browser, origin, keys, case):
     elif case in ("revisit", "revisit-escape"):
         save()
         wait("!!savedSeals.current()")
-        page.click("#newSeal")
+        file_action("newSeal")
         before = run("DesignFile.encode(s,G)")
         page.click("#mySeals")
         page.click(".saved-card")
@@ -752,7 +751,7 @@ def regression(browser, origin, keys, case):
             autoForm=False,
             form=dict(kind="source", id="unavailable", traceChecksum="12345678"),
         )
-        page.click("#designOpen")
+        file_action("designOpen")
         page.set_input_files(
             "#designInput",
             {
@@ -790,7 +789,7 @@ def regression(browser, origin, keys, case):
           LegacySource.restore(t,registry);
           return [DesignFile.encode(t,registry),C.artworkSVG(t,registry,false)];
         }""")
-        page.click("#designOpen")
+        file_action("designOpen")
 
         def load(text):
             page.set_input_files(
@@ -806,9 +805,8 @@ def regression(browser, origin, keys, case):
         page.click("#designApply")
         wait("!$('designDialog').open")
         assert run("C.artworkSVG(s,G,false)") == art
-        page.click("#designOpen")
         with page.expect_download() as file:
-            page.click("#designSave")
+            file_action("designSave")
         assert file.value.path().read_text() == raw
         mismatch = json.loads(raw)
         mismatch["state"]["positions"][0]["form"]["traceChecksum"] = "00000000"
@@ -882,12 +880,14 @@ def regression(browser, origin, keys, case):
             )
             assert "invalid" in page.inner_text("#libraryStatus")
             page.click("#libraryClose")
+            page.click("#navTrigger")
             page.click("#language")
             page.click("#libraryOpen")
             wait("$('libraryStatus').textContent.includes('無效')")
             assert "無法載入歷史字形" in page.inner_text("#libraryStatus")
             assert "本機" not in page.inner_text("#libraryStatus")
             page.click("#libraryClose")
+            page.click("#navTrigger")
             page.click("#language")
 
         reopen("First")
@@ -902,7 +902,7 @@ def regression(browser, origin, keys, case):
             pos["edits"]["balanced"] = [[[1, 2], [3, 4]]]
             raw = json.dumps(doc)
             depth = run("history.length")
-            page.click("#designOpen")
+            file_action("designOpen")
             page.set_input_files(
                 "#designInput",
                 dict(
@@ -934,7 +934,6 @@ def regression(browser, origin, keys, case):
             page.unroute("**/seals/" + row["id"])
             run("p().nodes=[[1,2]]")
             page.click("#saveQuick")
-            page.click("#sealSubmit")
             assert run("$('sealFeedback').textContent===tr('designNodeEdits')")
             page.click("#sealCancel")
             run("p().nodes=null")
@@ -1027,8 +1026,8 @@ def regression(browser, origin, keys, case):
         assert (sent[0] == sent[1]) == (case == "reload")
         assert page.locator(".saved-card").count() == (2 if case == "expired" else 1)
         page.click("#sealsClose")
-        page.click("#saveQuick")
-        page.click("#sealCopy")
+        file_action("saveAsNew")
+        page.click("#sealSubmit")
         wait("!$('sealSave').open")
         page.click("#mySeals")
         page.wait_for_selector(".saved-card")
@@ -1086,20 +1085,18 @@ def regression(browser, origin, keys, case):
         wait("!!savedSeals.current()")
         run("action('adjust',()=>s.positions[0].scale=0.8)")
         assert run("designIsDirty()")
-        page.click("#designOpen")
         with page.expect_download():
-            page.click("#designSave")
+            file_action("designSave")
         assert run("designIsDirty() && !$('dirtyMark').hidden")
-        page.click("#designClose")
         save()
         wait("savedSeals.current()?.revision===2 && !designIsDirty()")
     else:
         save()
         wait("!!savedSeals.current()")
         run("action('adjust',()=>s.positions[0].scale=0.8)")
-        page.click("#saveQuick")
+        file_action("saveAsNew")
         page.fill("#sealEdit [name=title]", "Second")
-        page.click("#sealCopy")
+        page.click("#sealSubmit")
         wait("savedSeals.current()?.title==='Second'")
         # Delay only the detail request, leaving card previews uncached.
         pause_cards()
