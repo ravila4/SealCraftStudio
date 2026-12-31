@@ -55,6 +55,42 @@ def post(client, data, path=url):
     return client.post(path, data, content_type="application/json")
 
 
+def test_edit_details_preserves_artwork_and_checks_revision(body):
+    client = signed("details")
+    original = post(client, body).json()
+    path = url + original["id"]
+    details = {k: v for k, v in body.items() if k not in ("document", "preview")}
+    details.update(title="Renamed", description="New notes", revision=1)
+    assert post(client, details, path).status_code == 200
+    saved = client.get(path).json()
+    assert saved["document"] == body["document"]
+    assert client.get(path + "/preview").json()["preview"] == body["preview"]
+    assert saved["inscription"] == original["inscription"]
+    assert saved["title"] == "Renamed" and saved["description"] == "New notes"
+    assert post(client, details, path).status_code == 409
+    assert post(client, {**details, "revision": 2, "shape": "circle"}, path).status_code == 400
+
+
+def test_delete_requires_owner_session_and_current_revision(body):
+    owner, other = signed("owner"), signed("other")
+    path = url + post(owner, body).json()["id"]
+    remove = path + "/delete"
+    revision = {"revision": 1}
+    assert owner.get(remove).status_code == 405
+    assert post(other, revision, remove).status_code == 404
+    assert owner.post(
+        remove, revision, content_type="application/json", HTTP_X_SEAL_SESSION="expired"
+    ).status_code == 403
+    for invalid in ({}, {"revision": True}, {"revision": 0}, {**revision, "all": True}):
+        assert post(owner, invalid, remove).status_code == 400
+    assert post(owner, {**body, **revision}, path).status_code == 200
+    assert post(owner, revision, remove).status_code == 409
+    assert owner.get(path).json()["revision"] == 2
+    assert post(owner, {"revision": 2}, remove).status_code == 200
+    assert owner.get(path).status_code == 404
+    assert owner.get(url).json()["items"] == []
+
+
 def test_private_collection(body):
     a, b = signed("alpha"), signed("beta")
     assert Client(HTTP_HOST=host).get(url).status_code == 401

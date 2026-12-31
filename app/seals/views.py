@@ -8,7 +8,7 @@ from django.db.models import F
 from django.http import JsonResponse
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
-from django.views.decorators.http import require_GET, require_http_methods
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from .models import Seal, collect_gifts
 
@@ -37,10 +37,13 @@ def decode(body, updating):
         "chineseName": 120,
         "description": 2000,
         "status": 8,
-        "document": 4194304,
-        "preview": 262144,
     }
-    if not isinstance(data, dict) or set(data) != set(fields) | (
+    if not isinstance(data, dict):
+        raise ValueError
+    if not updating or "document" in data:
+        fields["document"] = 4194304
+        fields["preview"] = 262144
+    if set(data) != set(fields) | (
         {"revision"} if updating else set()
     ):
         raise ValueError
@@ -55,6 +58,15 @@ def decode(body, updating):
         raise ValueError
     if not data["title"].strip() or data["status"] not in ("draft", "finished"):
         raise ValueError
+    details = dict(
+        title=data["title"].strip(),
+        english_name=data["englishName"],
+        chinese_name=data["chineseName"],
+        description=data["description"],
+        status=data["status"],
+    )
+    if "document" not in data:
+        return details, data["revision"]
     # Run the same bounded document decoder as Studio with no inherited secrets.
     result = subprocess.run(
         [
@@ -73,11 +85,7 @@ def decode(body, updating):
     if "\0" in summary["inscription"]:
         raise ValueError
     return dict(
-        title=data["title"].strip(),
-        english_name=data["englishName"],
-        chinese_name=data["chineseName"],
-        description=data["description"],
-        status=data["status"],
+        details,
         document=data["document"],
         preview=data["preview"],
         **summary,
@@ -99,6 +107,28 @@ def item(row):
         "sharedBy": row.shared_by,
         "message": row.message,
     }
+
+
+@require_POST
+def delete_seal(request, pk):
+    if denied := access_error(request):
+        return denied
+    if request.content_type != "application/json" or len(request.body) > 1024:
+        return JsonResponse({}, status=400)
+    try:
+        data = json.loads(request.body.decode("utf8"))
+    except (ValueError, RecursionError):
+        return JsonResponse({}, status=400)
+    if not isinstance(data, dict) or set(data) != {"revision"}:
+        return JsonResponse({}, status=400)
+    revision = data["revision"]
+    if type(revision) is not int or not 1 <= revision <= 2147483647:
+        return JsonResponse({}, status=400)
+    target = Seal.objects.filter(owner=request.user, pk=pk)
+    deleted, _ = target.filter(revision=revision).delete()
+    if not deleted:
+        return JsonResponse({}, status=409 if target.exists() else 404)
+    return JsonResponse({})
 
 
 @require_GET
@@ -133,7 +163,10 @@ def designs(request, pk=None):
             }
         )
     if pk:
-        row = owned.filter(pk=pk).first()
+        target = owned.filter(pk=pk)
+        if request.method == "POST":
+            target = target.defer("document", "preview")
+        row = target.first()
         if row is None:
             return JsonResponse({}, status=404)
         if request.method == "GET":
@@ -163,15 +196,8 @@ def designs(request, pk=None):
     )
     if not changed:
         return JsonResponse({}, status=409)
-    return JsonResponse(
-        item(
-            Seal(
-                pk=pk,
-                revision=revision + 1,
-                updated=now,
-                shared_by=row.shared_by,
-                message=row.message,
-                **fields,
-            )
-        )
-    )
+    for name, value in fields.items():
+        setattr(row, name, value)
+    row.revision = revision + 1
+    row.updated = now
+    return JsonResponse(item(row))

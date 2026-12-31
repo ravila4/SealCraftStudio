@@ -19,6 +19,13 @@
 #sealDetail,#sealSave{overflow-wrap:anywhere}
 #sealDetail{padding:24px}
 #sealBack{flex:none;font-size:15px}
+.seal-metadata{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+#sealEditDetails{
+ display:flex;flex:none;align-items:center;gap:6px;padding:0 4px;border:0;
+ color:#57534d;font-size:14px;font-weight:500
+}
+#sealEditDetails .icon{width:16px;height:16px}
+#sealEditDetails:hover:not(:disabled){color:var(--red)}
 #sealNames:not(:empty){font-size:18px;font-weight:600;margin-bottom:4px}
 #sealInfo,#sealDimensions{font-size:14px;color:var(--muted)}
 #sealNotes:not(:empty){margin-top:16px;line-height:1.6}
@@ -26,6 +33,11 @@
 #sealDetail .button-row{margin-top:24px;padding-top:24px;border-top:1px solid var(--line);gap:10px}
 @media(max-width:420px){
  #sealDetail{padding:16px}
+ .seal-metadata{display:grid;grid-template-columns:1fr auto;align-items:center;row-gap:4px}
+ .seal-metadata>div{display:contents}
+ #sealEditDetails{grid-area:1/2}
+ #sealInfo,#sealDimensions{grid-column:1/-1}
+ #sealDimensions:empty{display:none}
  #sealDetail .button-row button{flex:1 0 auto}
 }
 #sealFeedback,#sealError{color:var(--red)}
@@ -42,6 +54,20 @@
 #sealSave.confirm-save{width:min(440px,var(--dialog-width))}
 #overwriteWarning{font-size:14px;margin-bottom:10px}
 #sealSave .button-row{justify-content:flex-end}
+#sealEdit .button-row:has(#sealDelete:not([hidden])){border-top:1px solid var(--line);margin-top:16px;padding-top:16px}
+#sealEdit .button-row #sealDelete{
+ display:flex;align-items:center;gap:6px;flex:none;margin-right:auto;padding:0 4px;
+ border:0;background:transparent;color:var(--red);font-size:14px;font-weight:500
+}
+#sealDelete .icon{width:17px;height:17px}
+#sealEdit .button-row #sealDelete:hover{background:var(--soft)}
+#deleteSealDialog{max-width:min(420px,var(--dialog-width));padding:24px;overflow-wrap:anywhere}
+#deleteWarning{font-size:15px;margin-top:12px}
+#deleteFeedback:not(:empty){margin-top:10px;color:var(--red)}
+#deleteSealDialog .button-row{justify-content:flex-end;margin-top:24px}
+@media(max-width:500px){
+ #sealDelete:has(+ #chooseCopy:not([hidden])){width:100%;justify-content:flex-start}
+}
 #sealCancel{flex:none}
 @media(max-width:520px){
  #sealSave{padding:14px}
