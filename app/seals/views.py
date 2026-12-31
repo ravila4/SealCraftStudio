@@ -8,7 +8,7 @@ from django.db.models import F
 from django.http import JsonResponse
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_http_methods, require_POST
 
 from .models import Seal, collect_gifts
 
@@ -94,14 +94,42 @@ def item(row):
     }
 
 
-@require_http_methods(["GET", "POST"])
-def designs(request, pk=None):
+def check_seal_session(request):
     if not request.user.is_authenticated:
         return JsonResponse({}, status=401)
     if not constant_time_compare(
         request.headers.get("X-Seal-Session", ""), seal_session(request)
     ):
         return JsonResponse({}, status=403)
+    return None
+
+
+@require_POST
+def delete_seal(request, pk):
+    if denied := check_seal_session(request):
+        return denied
+    if request.content_type != "application/json" or len(request.body) > 1024:
+        return JsonResponse({}, status=400)
+    try:
+        data = json.loads(request.body.decode("utf8"))
+    except (ValueError, RecursionError):
+        return JsonResponse({}, status=400)
+    if not isinstance(data, dict) or set(data) != {"revision"}:
+        return JsonResponse({}, status=400)
+    revision = data["revision"]
+    if type(revision) is not int or not 1 <= revision <= 2147483647:
+        return JsonResponse({}, status=400)
+    target = Seal.objects.filter(owner=request.user, pk=pk)
+    deleted, _ = target.filter(revision=revision).delete()
+    if not deleted:
+        return JsonResponse({}, status=409 if target.exists() else 404)
+    return JsonResponse({})
+
+
+@require_http_methods(["GET", "POST"])
+def designs(request, pk=None):
+    if denied := check_seal_session(request):
+        return denied
     owned = Seal.objects.filter(owner=request.user)
     if request.method == "GET" and pk is None:
         collect_gifts(request.user)

@@ -69,6 +69,26 @@ def test_edit_details_preserves_artwork_and_checks_revision(body):
     assert post(client, {**details, "revision": 2, "shape": "circle"}, path).status_code == 400
 
 
+def test_delete_requires_owner_session_and_current_revision(body):
+    owner, other = signed("owner"), signed("other")
+    path = url + post(owner, body).json()["id"]
+    remove = path + "/delete"
+    revision = {"revision": 1}
+    assert owner.get(remove).status_code == 405
+    assert post(other, revision, remove).status_code == 404
+    assert owner.post(
+        remove, revision, content_type="application/json", HTTP_X_SEAL_SESSION="expired"
+    ).status_code == 403
+    for invalid in ({}, {"revision": True}, {"revision": 0}, {**revision, "all": True}):
+        assert post(owner, invalid, remove).status_code == 400
+    assert post(owner, {**body, **revision}, path).status_code == 200
+    assert post(owner, revision, remove).status_code == 409
+    assert owner.get(path).json()["revision"] == 2
+    assert post(owner, {"revision": 2}, remove).status_code == 200
+    assert owner.get(path).status_code == 404
+    assert owner.get(url).json()["items"] == []
+
+
 def test_private_collection(body):
     a, b = signed("alpha"), signed("beta")
     assert Client(HTTP_HOST=host).get(url).status_code == 401

@@ -107,6 +107,7 @@ def test_verified_recipient_gets_one_independent_copy(gift):
     assert sender.get(copy).status_code == 404
     assert post(friend, dict(body, revision=1, title="Mine"), copy).status_code == 200
     assert sender.get(path).json()["title"] == "Personal"
+    assert post(sender, {"revision": 1}, path + "/delete").status_code == 200
     assert friend.get(copy).json()["message"] == data["message"]
 
 

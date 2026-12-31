@@ -1089,6 +1089,45 @@ def regression(browser, origin, keys, case):
         assert run("!$('matchCards').childElementCount")
         assert run("!G.some(g=>g.sourceRecord?.id==='private')")
         assert not page.locator('[data-source-form*="private"]').count()
+    elif case == "delete":
+        save()
+        wait("!!savedSeals.current()")
+        original = run("savedSeals.current().id")
+        file_action("editSeal")
+        page.fill("#sealEdit [name=title]", "Unsaved rename")
+        page.click("#sealDelete")
+        assert "安王" in page.inner_text("#deleteHeading")
+        assert page.is_visible("#deleteCancel:focus")
+        page.keyboard.press("Escape")
+        assert page.input_value("#sealEdit [name=title]") == "Unsaved rename"
+        page.click("#sealCancel")
+        page.fill("#text", "未套用")
+        page.click("#mySeals")
+        page.click(".saved-card")
+        page.click("#sealEditDetails")
+        page.click("#sealDelete")
+        page.route("**/seals/*/delete", lambda r: r.fulfill(status=409, json={}), times=1)
+        page.click("#deleteConfirm")
+        wait("$('deleteFeedback').textContent===tr('deleteConflict')")
+        page.click("#deleteCancel")
+        page.click("#sealDelete")
+        page.click("#deleteConfirm")
+        page.wait_for_selector("#sealsEmpty")
+        page.click("#sealsClose")
+        assert page.input_value("#text") == "未套用"
+        assert run("!savedSeals.current() && designIsDirty()")
+        page.fill("#text", "安王")
+        page.click("#saveQuick")
+        assert page.is_hidden("#sealDelete")
+        page.click("#sealSubmit")
+        wait("!!savedSeals.current()")
+        assert run("savedSeals.current().id") != original
+        file_action("editSeal")
+        page.click("#sealDelete")
+        page.click("#deleteConfirm")
+        wait("!savedSeals.current() && !$('sealSave').open")
+        page.click("#mySeals")
+        page.wait_for_selector("#sealsEmpty")
     elif case == "details":
         save()
         wait("!!savedSeals.current()")
@@ -1178,6 +1217,7 @@ if __name__ == "__main__":
             )
             keys[scenario] = studio_cookies(user)
         cases = [
+            "delete",
             "details",
             "template",
             "legacy",

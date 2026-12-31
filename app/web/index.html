@@ -515,11 +515,24 @@
   </div>
   <p id="sealFeedback" role="status"></p>
   <div class="button-row">
+   <button id="sealDelete" type="button" aria-haspopup="dialog" hidden>
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 14q0 1 1 1h10q1 0 1-1l1-14M10 10v7m4-7v7"/></svg>
+    <span data-t="deleteSeal"></span>
+   </button>
    <button id="chooseCopy" type="button" data-t="saveCopy" hidden></button>
    <button id="sealSubmit" class="primary" data-t="saveMine"></button>
    <button id="sealCopy" data-t="saveCopy"></button>
   </div>
  </form>
+</dialog>
+<dialog id="deleteSealDialog" aria-labelledby="deleteHeading" aria-describedby="deleteWarning">
+ <h2 id="deleteHeading"></h2>
+ <p id="deleteWarning" data-t="deleteWarning"></p>
+ <p id="deleteFeedback" role="status"></p>
+ <div class="button-row">
+  <button id="deleteCancel" data-t="cancel" autofocus></button>
+  <button id="deleteConfirm" class="primary" data-t="deleteSeal"></button>
+ </div>
 </dialog>
 <input type="file" id="designInput" accept=".json,application/json" hidden>
 <dialog id="designDialog" aria-labelledby="designTitle">

@@ -1,6 +1,9 @@
 'use strict';
 const savedSeals = (() => {
  Object.assign(en,{
+  deleteSeal:'Delete seal',deleteTitle:'Delete “{title}”?',deletePending:'Deleting…',
+  deleteWarning:'This will permanently remove the seal from My Seals. You can’t undo this action.',
+  deleteConflict:'This seal changed. Reopen it in My Seals to review the latest version before deleting.',
   editDetails:'Edit details',detailsConflict:'This seal changed. Reopen My Seals to edit the latest version.',
   shareSeal:'Share with a Friend',shareEmail:'Recipient’s email',shareName:'Your name',shareMessage:'Personal message (optional)',
   shareHint:'Includes an editable copy, SVG and JSON. Your description stays private.',
@@ -24,6 +27,9 @@ const savedSeals = (() => {
   previewMissing:'Preview unavailable', sealPending:'Saving…'
  });
  Object.assign(zh,{
+  deleteSeal:'刪除印章',deleteTitle:'要刪除「{title}」嗎？',deletePending:'刪除中…',
+  deleteWarning:'這枚印章將從「我的印章」永久刪除。此操作無法復原。',
+  deleteConflict:'印章已變更。請從「我的印章」重新開啟並確認最新版本後再刪除。',
   editDetails:'編輯資料',detailsConflict:'印章已變更。請重新開啟「我的印章」以編輯最新版本。',
   shareSeal:'分享給朋友',shareEmail:'收件者電郵',shareName:'你的名字',shareMessage:'留言（選填）',
   shareHint:'對方會收到可編輯的印章副本、明信片及 SVG 和 JSON 檔案。你的描述不會分享。',
@@ -47,7 +53,8 @@ const savedSeals = (() => {
  $('mySeals').textContent=tr('mySeals');
  const collection=$('sealsDialog'), detail=$('sealDetail'), editor=$('sealSave'), form=$('sealEdit');
  const sharing=$('shareDialog'),shareForm=$('shareForm');
- for(const dialog of [collection,detail,editor,sharing]){
+ const deletion=$('deleteSealDialog');
+ for(const dialog of [collection,detail,editor,sharing,deletion]){
   for(const el of dialog.querySelectorAll('[data-t]'))el.textContent=tr(el.dataset.t);
  }
  let auth=null, current=null, rows=[], generation=0, selected=null, saving=false;
@@ -90,7 +97,7 @@ const savedSeals = (() => {
  }
  let templateIds=null;
  function restore(row,ids=null){
-  if((current||templateIds)&&!row)clearAccountViews();
+  if((current||templateIds)&&!row&&!ids)clearAccountViews();
   current=row;
   templateIds=ids;
   if(row)delete $('activeSeal').dataset.t;
@@ -112,6 +119,7 @@ const savedSeals = (() => {
  }
  function setSaving(value){
   saving=value;
+  $('deleteCancel').disabled=$('deleteConfirm').disabled=value;
   for(const el of editor.querySelectorAll('button,input,textarea,select'))el.disabled=value;
  }
  const shapeName=value=>tr(value==='whole'?'wholeShape':value);
@@ -132,7 +140,8 @@ const savedSeals = (() => {
   if(auth?.sealSession && auth.sealSession!==next.sealSession){
    clearRedo();
    releaseCards();
-   for(const dialog of [sharing,detail,editor,collection])dialog.close();
+   for(const dialog of [deletion,sharing,editor,detail,collection])dialog.close();
+   $('deleteHeading').textContent='';
    clearShare();
    $('receivedPostcard').replaceChildren();
    $('shareResult').textContent='';
@@ -183,8 +192,18 @@ const savedSeals = (() => {
   if(error.message==='UNSUPPORTED_NODE_EDITS')return designError(error);
   return tr(error.message==='sealConflict'?'sealConflict':'sealFailure');
  }
- function prepareForm(row){
+ function prepareForm(row,allowDelete=false){
   form.reset();
+  $('sealDelete').hidden=!allowDelete;
+  if(allowDelete){
+   const {id,title,revision}=row;
+   $('sealDelete').onclick=()=>{
+    $('deleteHeading').textContent=tr('deleteTitle').replace('{title}',()=>title);
+    $('deleteFeedback').textContent='';
+    $('deleteConfirm').onclick=()=>deleteSeal(id,revision);
+    deletion.showModal();
+   };
+  }
   if(row){
    for(const field of form.querySelectorAll('[name]'))field.value=row[field.name];
   }
@@ -201,7 +220,7 @@ const savedSeals = (() => {
    feedback.textContent=tr('designDraft');
    return;
   }
-  prepareForm(current);
+  prepareForm(current,edit&&!!current);
   if(!current)form.elements.title.value=(s.whole?.source.title||S.inscriptionText(s)).slice(0,120);
   const overwrite=current&&!copy;
   $('sealHeading').textContent=overwrite?tr('confirmTitle').replace('{title}',()=>current.title):tr(copy?'saveCopy':'saveMine');
@@ -209,6 +228,7 @@ const savedSeals = (() => {
   $('overwriteWarning').hidden=$('chooseCopy').hidden=!overwrite;
   function chooseCopy(){
    copy=true;
+   $('sealDelete').hidden=true;
    editor.classList.remove('confirm-save');
    $('overwriteWarning').hidden=$('chooseCopy').hidden=$('sealCopy').hidden=true;
    $('sealHeading').textContent=$('sealSubmit').textContent=tr('saveCopy');
@@ -234,7 +254,7 @@ const savedSeals = (() => {
  $('editSeal').onclick=()=>save({edit:true});
  $('sealEditDetails').onclick=()=>{
   const row=selected, revision=row.revision;
-  prepareForm(row);
+  prepareForm(row,true);
   $('sealHeading').textContent=tr('editDetails');
   form.onsubmit=event=>{
    event.preventDefault();
@@ -266,6 +286,48 @@ const savedSeals = (() => {
    if(token===auth.sealSession)$('sealFeedback').textContent=tr(error.status===409?'detailsConflict':'sealFailure');
   }finally{
    if(token===auth.sealSession)setSaving(false);
+  }
+ }
+ deletion.oncancel=event=>{if(saving)event.preventDefault()};
+ $('deleteCancel').onclick=()=>deletion.close();
+ async function deleteSeal(id,revision){
+  if(saving)return;
+  const token=auth.sealSession;
+  setSaving(true);
+  $('deleteFeedback').textContent=tr('deletePending');
+  try{
+   await request(id+'/delete',{revision});
+  }catch(error){
+   if(token!==auth.sealSession)return;
+   if(error.status!==404){
+    $('deleteFeedback').textContent=tr(error.status===409?'deleteConflict':'sealFailure');
+    return;
+   }
+  }finally{
+   if(token===auth.sealSession)setSaving(false);
+  }
+  if(token!==auth.sealSession)return;
+  deletion.close();
+  editor.close();
+  // Detached drafts still belong to this session, with no template positions to replace.
+  for(const entry of [...history,...redoHistory]){
+   if(entry.seal?.id===id){
+    entry.seal=null;
+    entry.templateIds=new Set();
+    entry.baseline=null;
+   }
+  }
+  if(current?.id===id){
+   restore(null,new Set());
+   designBaseline=null;
+   $('saveConfirmation').hidden=true;
+   updateDesignDirty();
+  }
+  if(detail.open){
+   detail.close();
+   releaseCards();
+   await loadCollection();
+   if(collection.open&&token===auth.sealSession)$('sealsClose').focus();
   }
  }
  function confirmSave(){
@@ -435,11 +497,14 @@ const savedSeals = (() => {
  }
  $('sealClear').onclick=clear;
  for(const id of ['sealQuery','sealShape','sealFilter','sealOrigin','sealSort'])$(id).oninput=renderRows;
- $('mySeals').onclick=async()=>{
+ $('mySeals').onclick=()=>{
+  collection.showModal();
+  loadCollection();
+ };
+ async function loadCollection(){
   const serial=++generation;
   $('sealsEmpty').hidden=$('sealsCollection').hidden=true;
   $('sealsMessage').textContent=tr('sealLoading');
-  collection.showModal();
   try{
    const data=await request();
    if(serial!==generation||!collection.open)return;
@@ -451,7 +516,7 @@ const savedSeals = (() => {
    for(const shape of new Set(rows.map(row=>row.shape)))$('sealShape').add(new Option(shapeName(shape),shape));
    clear();
   }catch{if(serial===generation)$('sealsMessage').textContent=tr('sealFailure')}
- };
+ }
  let shareKey;
  function clearShare(){
   shareKey=null;

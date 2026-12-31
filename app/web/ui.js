@@ -1666,7 +1666,7 @@ function setLocale(){
 $('language').onclick=()=>{lang=lang==='en'?'zh':'en';setLocale()};
 
 // Dialog focus cycle
-for(const dlgId of ['fontDialog','aboutDialog','matchDialog','sourceDialog','exportDialog','physicalOrderDialog','designDialog','newSealDialog','customDialog','nameDialog','accountDialog','sealsDialog','sealSave','sealDetail']){
+for(const dlgId of ['fontDialog','aboutDialog','matchDialog','sourceDialog','exportDialog','physicalOrderDialog','designDialog','newSealDialog','customDialog','nameDialog','accountDialog','sealsDialog','sealSave','sealDetail','deleteSealDialog']){
  const dialog=$(dlgId);
  dialog.addEventListener('keydown',e=>{
   if(!dialog.open||e.key!=='Tab'||e.ctrlKey||e.metaKey||e.defaultPrevented)return;
