@@ -95,6 +95,7 @@ def exercise_saved_designs(base_url, cookies):
         "description": "",
         "status": "draft",
         "document": document,
+        "preview": "<svg/>",
     }
     created = request("/seals/", 201, design)
     assert created["revision"] == 1

@@ -438,7 +438,8 @@ if sys.argv[1] == 'production':
         cwd='web', text=True, timeout=10,
     )
     design = {'title': 'Fixture design', 'englishName': '', 'chineseName': '',
-              'description': '', 'status': 'draft', 'document': document}
+              'description': '', 'status': 'draft', 'document': document,
+              'preview': '<svg/>'}
 
     def save(path, form, auth):
         raw = json.dumps(form).encode()

@@ -1,12 +1,13 @@
 from django.urls import path
 from seals.sharing import share
-from seals.views import designs
+from seals.views import designs, preview
 
 from . import google, views
 
 urlpatterns = [
     path("seals/", designs),
     path("seals/<uuid:pk>", designs),
+    path("seals/<uuid:pk>/preview", preview),
     path("seals/<uuid:pk>/share", share),
     path("auth/session", views.session),
     path("auth/email", views.send_code),
