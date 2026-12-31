@@ -247,12 +247,68 @@ async function savedDesign(page) {
   await page.tap('[data-polarity=white]');
 }
 
+test('canceling an overwrite keeps edits and Save as new creates only a copy', async t => {
+  const page = await studio(t);
+  await savedDesign(page);
+  assert.equal(await page.innerText('#activeSeal'), 'Spring');
+  await page.tap('#saveQuick');
+  assert.match(await page.innerText('#sealHeading'), /Spring/);
+  await page.tap('#sealCancel');
+  assert(await page.evaluate(() => !posts.length && designIsDirty() && C.polarity(s)==='white'));
+  await page.tap('#saveQuick');
+  await page.tap('#chooseCopy');
+  assert.equal(await page.inputValue('[name=description]'), 'Bamboo');
+  await page.fill('[name=title]', 'Summer');
+  await page.tap('#sealSubmit');
+  await page.waitForFunction(() => savedSeals.current().id === 'copy');
+  assert.equal(await page.innerText('#activeSeal'), 'Summer');
+  assert.deepEqual(await page.evaluate(() => posts.map(post=>post.path)), ['/seals/']);
+});
+
+test('Use as template keeps the seal settings and replaces character placements in a new design', async t => {
+  const page = await studio(t);
+  await page.evaluate(() => {
+    savedSeals.session({sealSession:'test'});
+    const template = stateCopy();
+    C.setPolarity(template,'white');
+    template.positions[0].dx = .2;
+    template.wear = .3;
+    const row = {id:'abc',title:'Spring',revision:1,shape:'square',status:'finished',
+      inscription:'王安',englishName:'',chineseName:'',description:'',updated:Date.now()};
+    const document = DesignFile.encode(template,G);
+    window.fetch = async path => Response.json(path==='/seals/' ? {items:[row]} : {...row,document});
+  });
+  await page.tap('#navTrigger');
+  await page.tap('#mySeals');
+  await page.tap('.saved-card');
+  await page.tap('#sealTemplate');
+  await page.waitForSelector('#sealDetail',{state:'hidden'});
+  assert(await page.evaluate(() => !savedSeals.current() && document.activeElement===$('text') &&
+    $('text').selectionStart===0 && $('text').selectionEnd===2));
+  assert.equal(await page.innerText('#activeSeal'), 'New seal');
+  await page.keyboard.type('王王');
+  await page.tap('#inscriptionApply');
+  await page.waitForFunction(() => s.inscriptionText==='王王');
+  assert(await page.evaluate(() => s.wear===.3 && C.polarity(s)==='white' && s.positions.every(q=>q.dx===0)));
+  await page.tap('#saveQuick');
+  assert.equal(await page.inputValue('[name=title]'), '王王');
+  assert.equal(await page.inputValue('[name=status]'), 'draft');
+  await page.tap('#sealCancel');
+  await page.tap('#undo');
+  assert.equal(await page.inputValue('#text'), '王安');
+  await page.tap('#redo');
+  assert.equal(await page.inputValue('#text'), '王王');
+  await page.evaluate(() => savedSeals.session({}));
+  assert(await page.evaluate(() => !history.length && !savedSeals.templateIds() && $('activeSeal').hidden));
+});
+
 test('phone Save updates the current seal in place and Save as new creates a separate copy', async t => {
   const page = await studio(t);
   await savedDesign(page);
   assert(await page.isVisible('nav > #saveQuick'));
   assert(await page.isVisible('#saveQuick #dirtyMark'));
   await page.tap('#saveQuick');
+  await page.tap('#sealSubmit');
   await page.waitForFunction(() => savedSeals.current().revision === 2);
   assert(await page.isHidden('#sealSave'));
   assert(await page.isHidden('#dirtyMark'));
@@ -274,6 +330,7 @@ test('a failed Save as new retries the same copy without updating the original',
   await savedDesign(page);
   await page.evaluate(() => {window.saveStatus=503});
   await page.tap('#saveQuick');
+  await page.tap('#sealSubmit');
   await page.fill('[name=title]', 'Summer');
   await page.tap('#sealCopy');
   await page.waitForFunction(() => posts.length === 2 && !$('sealSubmit').disabled);
@@ -287,14 +344,42 @@ test('a failed Save as new retries the same copy without updating the original',
   assert.equal(posts[2].body.title, 'Summer');
 });
 
+test('account save confirmation floats below the controls and expires after the last save', async t => {
+  const page = await studio(t);
+  await savedDesign(page);
+  for (const viewport of [{width:390,height:844}, {width:1440,height:1000}]) {
+    await page.setViewportSize(viewport);
+    const art = await page.locator('#art').boundingBox();
+    const revision = await page.evaluate(() => savedSeals.current().revision);
+    await page.tap('#saveQuick');
+    await page.tap('#sealSubmit');
+    await page.waitForFunction(previous => savedSeals.current().revision > previous, revision);
+    const pill = page.locator('#saveConfirmation');
+    await pill.waitFor();
+    assert.match(await pill.innerText(), /Saved to My Seals/);
+    assert.deepEqual(await page.locator('#art').boundingBox(), art);
+    const fields = await page.locator('.fields').boundingBox();
+    const box = await pill.boundingBox();
+    assert(Math.abs(box.x + box.width/2 - fields.x - fields.width/2) < 1);
+    const gap = box.y - fields.y - fields.height;
+    assert(gap > 0);
+    if (viewport.width === 1440) assert.equal(gap, 24);
+    const inkTop = await page.locator('#art svg').first().evaluate(svg =>
+      new DOMPoint(0, svg.getBBox().y).matrixTransform(svg.getScreenCTM()).y);
+    assert(box.y + box.height <= inkTop);
+  }
+  await page.locator('#saveConfirmation').waitFor({state:'hidden', timeout:4000});
+});
+
 test('adjusting stroke weight clears the account save confirmation', async t => {
   const page = await studio(t);
   await savedDesign(page);
   await page.tap('#saveQuick');
-  await page.waitForSelector('#saveQuickStatus');
+  await page.tap('#sealSubmit');
+  await page.waitForSelector('#saveConfirmation');
   await page.locator('#global-weight').press('ArrowRight');
   assert(await page.isVisible('#dirtyMark'));
-  assert(await page.isHidden('#saveQuickStatus'));
+  assert(await page.isHidden('#saveConfirmation'));
 });
 
 test('Save and start new waits for account success and preserves a conflicted design', async t => {
@@ -305,6 +390,7 @@ test('Save and start new waits for account success and preserves a conflicted de
   await page.tap('#navTrigger');
   await page.tap('#newSeal');
   await page.tap('#newSave');
+  await page.tap('#sealSubmit');
   await page.waitForFunction(() => $('sealFeedback').textContent === tr('sealConflict'));
   assert(await page.evaluate(() => designIsDirty() && savedSeals.current().id === 'abc'));
   assert(await page.evaluate(() => {

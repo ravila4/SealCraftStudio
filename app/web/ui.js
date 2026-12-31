@@ -481,6 +481,7 @@ function clearRedo(){
 }
 function markEdited(){
  clearRedo();
+ $('saveConfirmation').hidden=true;
  $('saveQuickStatus').hidden=true;
 }
 function record(label){
@@ -999,11 +1000,12 @@ function restoreEdit(from,to){
   s=C.clone(entry.state);
  }else S.undo(s,from);
  gesture=null;statusNote='';
+ $('saveConfirmation').hidden=true;
  $('saveQuickStatus').hidden=true;
  if(changingDocument){
   replaceSources(entry.sources);
   designBaseline=entry.baseline;
-  savedSeals.restore(entry.seal);
+  savedSeals.restore(entry.seal,entry.templateIds);
  }
  render(true);
  $('redo').disabled=!redoHistory.length;
@@ -1171,13 +1173,13 @@ guide.addEventListener('keydown',e=>{
 });
 
 // Inscription change & repeat-match preservation
-async function commitInscription(plan,map){
+async function commitInscription(plan,map,replaceTemplate=false){
  const serial=++loadSerial;
  try{
   await prepareFont(fontRef(),plan.tokens);
   if(serial!==loadSerial)return;
   const trial=C.clone(s);
-  C.setText(trial,plan,map,G);
+  C.setText(trial,plan,map,G,replaceTemplate);
   if(S.wordRows(trial)&&S.availableModes(trial).includes('wide')&&!trial.layoutPrefs[trial.shape+':'+trial.positions.length])trial.layout='wide';
   syncUnpinnedPositions(trial,true);
   record('inscription');
@@ -1202,6 +1204,10 @@ function changeText(text){
     });
    }else $('text').value=S.inscriptionText(s);
    return;
+  }
+  if(s.positions.some(q=>savedSeals.templateIds()?.has(q.id))){
+   const fresh=S.planInscription({positions:[]},text);
+   return commitInscription(fresh,fresh.forced,true);
   }
   const removedEdited=s.positions.some(q=>!Object.values(plan.forced).includes(q.id)&&C.editedOccurrence(q));
   if(!plan.ambiguous.length&&!removedEdited)return commitInscription(plan,plan.forced);
@@ -1487,6 +1493,7 @@ $('designOpen').onclick=()=>{
 };
 $('designClose').onclick=()=>$('designDialog').close();
 function saveDesign(status){
+ $('saveConfirmation').hidden=true;
  status.hidden=false;
  if(!C.appliedInscription(s,$('text').value)){status.textContent=tr('designDraft');return false}
  try{
@@ -1501,7 +1508,7 @@ function startNewSeal(){
  loadSerial++;designSerial++;designCandidate=null;
  record('new seal');
  rememberDocument();
- if(savedSeals.current())replaceSources(bundledSources);
+ if(savedSeals.current()||savedSeals.templateIds())replaceSources(bundledSources);
  savedSeals.restore(null);
  const next=s.next||1;
  s=C.create(G,'王安');s.next=Math.max(s.next,next);
@@ -1535,7 +1542,8 @@ $('newSave').onclick=()=>{
 $('designSave').onclick=()=>saveDesign($('saveQuickStatus'));
 $('saveQuick').onclick=()=>savedSeals.save();
 function rememberDocument(stack=history){
- Object.assign(stack.at(-1),{baseline:designBaseline,draft:$('text').value,seal:savedSeals.current(),sources:G.filter(g=>g.sourceRecord)});
+ Object.assign(stack.at(-1),{baseline:designBaseline,draft:$('text').value,seal:savedSeals.current(),
+  templateIds:savedSeals.templateIds(),sources:G.filter(g=>g.sourceRecord)});
 }
 $('designInput').onchange=async()=>{
  const serial=++designSerial,file=$('designInput').files?.[0];
@@ -1624,7 +1632,7 @@ function replaceSources(sources){
  G.push(...sources);
  $('sourceCards').replaceChildren();
 }
-function openDocument(trial,seal){
+function openDocument(trial,seal,template=false){
   // Resolve embedded identities within this document before changing Studio or Undo.
   const sources=[];
   restoreSources(trial,sources);
@@ -1633,7 +1641,7 @@ function openDocument(trial,seal){
   record('open design');
   rememberDocument();
   replaceSources(sources);
-  savedSeals.restore(seal);
+  savedSeals.restore(seal,template?new Set(trial.positions.map(q=>q.id)):null);
   loadSerial++;
   s=trial;gesture=null;drag=null;pending=null;choices={};statusNote='';
   $('individualInk').open=!s.whole&&C.polarity(s)==='mixed';

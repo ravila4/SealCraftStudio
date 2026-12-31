@@ -121,6 +121,15 @@ body:has(.studio){
 }
 .samples button{justify-content:center;font-size:17px}
 .paper-note,#saveQuickStatus{color:var(--muted)}
+#saveConfirmation{
+ position:absolute;top:24px;pointer-events:none;display:flex;align-items:center;gap:6px;
+ padding:7px 14px;border-radius:999px;background:var(--paper);box-shadow:0 2px 10px #38291b1a;
+ font-size:13px;font-weight:500;
+}
+#saveConfirmation .icon{width:16px;height:16px;stroke:#52765b;stroke-width:2.5}
+@container (height < 740px){
+ #saveConfirmation{top:5px;padding:3px 11px;font-size:12px}
+}
 .action-bar{margin:6px auto 0;padding:8px 12px;border-radius:8px;background:var(--paper);max-width:560px}
 .action-bar .button-row{margin-top:4px;justify-content:center}
 .action-bar button{font-size:13px;padding:5px 8px}

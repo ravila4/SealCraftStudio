@@ -1,27 +1,31 @@
 'use strict';
 const savedSeals = (() => {
  Object.assign(en,{
+  useTemplate:'Use as template',saveChanges:'Save changes',confirmTitle:'Save changes to “{title}”?',
+  overwriteWarning:'Saving will replace the original seal. Choose Save as new to keep both versions.',
   signOutDraft:'Signing out will clear the open seal and Undo history. Discard unsaved changes?', mySeals:'My Seals', firstSeal:'Make your first seal', firstHint:'Save a design in Studio to return to it here.',
   sealSearch:'Title, names, inscription or description', sealShape:'Shape', allShapes:'All shapes',
   sealState:'Status', allSeals:'All seals', inProgress:'In progress', sealFinished:'Finished',
   sealSort:'Sort by', lastEdit:'Last edited', sealTitle:'Title', noSeals:'No matching seals',
-  clearSeals:'Clear filters', openStudio:'Open in Studio', saveMine:'Save to My Seals', sealDetails:'Seal details',
+  clearSeals:'Clear filters', openStudio:'Open in Studio', saveMine:'Save to My Seals',
   englishName:'English name', chineseName:'Chinese name', description:'Description', saveCopy:'Save as new',
   sealConflict:'Another edit was saved first. Save as new or reopen the latest version.',
   sealFailure:'Couldn’t complete this request. Check your session and try again.',
-  sealSaved:'Saved to My Seals.', wholeShape:'Whole asset', sealLoading:'Loading…',
+  sealSaved:'Saved to My Seals', wholeShape:'Whole asset', sealLoading:'Loading…',
   replaceSeal:'Open this seal? Your current work can be recovered with Undo.',
   previewMissing:'Preview unavailable', sealPending:'Saving…'
  });
  Object.assign(zh,{
+  useTemplate:'套用為範本',saveChanges:'儲存變更',confirmTitle:'要儲存「{title}」的變更嗎？',
+  overwriteWarning:'儲存後將覆蓋原印章。選擇「另存新印章」即可保留兩個版本。',
   signOutDraft:'登出將清除目前的印章與復原記錄。要捨棄未儲存的變更嗎？', mySeals:'我的印章', firstSeal:'製作第一枚印章', firstHint:'在工作室儲存設計後，即可在這裡再次開啟。',
   sealSearch:'標題、名稱、印文或描述', sealShape:'印形', allShapes:'所有印形',
   sealState:'狀態', allSeals:'全部印章', inProgress:'製作中', sealFinished:'已完成',
   sealSort:'排序方式', lastEdit:'最近編輯', sealTitle:'標題', noSeals:'找不到符合的印章',
-  clearSeals:'清除篩選條件', openStudio:'在工作室開啟', saveMine:'儲存至我的印章', sealDetails:'印章資料',
+  clearSeals:'清除篩選條件', openStudio:'在工作室開啟', saveMine:'儲存至我的印章',
   englishName:'英文名稱', chineseName:'中文名稱', description:'描述', saveCopy:'另存新印章',
   sealConflict:'已有更新的版本。請另存新印章或重新開啟最新版本。',
-  sealFailure:'無法完成要求。請確認登入狀態後再試一次。',sealSaved:'已儲存至我的印章。',
+  sealFailure:'無法完成要求。請確認登入狀態後再試一次。',sealSaved:'已儲存至我的印章',
   wholeShape:'完整來源圖像',sealLoading:'載入中…',replaceSeal:'開啟此印章嗎？可使用復原回到目前的設計。',
   previewMissing:'無法預覽',sealPending:'儲存中…'
  });
@@ -68,9 +72,15 @@ const savedSeals = (() => {
   $('libraryReading').value='';
   $('designInput').value='';
  }
- function restore(row){
-  if(current&&!row)clearAccountViews();
+ let templateIds=null;
+ function restore(row,ids=null){
+  if((current||templateIds)&&!row)clearAccountViews();
   current=row;
+  templateIds=ids;
+  if(row)delete $('activeSeal').dataset.t;
+  else $('activeSeal').dataset.t='newSeal';
+  $('activeSeal').textContent=row?.title||tr('newSeal');
+  $('activeSeal').title=row?.title||'';
   $('saveAsNew').hidden=$('editSeal').hidden=!row;
   retry=null;
  }
@@ -113,10 +123,11 @@ const savedSeals = (() => {
    form.reset();
    $('sealQuery').value='';
    for(const id of ['sealNotes','sealNames','sealDetailTitle','sealInfo','sealCount','sealDimensions'])$(id).textContent='';
-   if(current)clearAccountDesign();
+   $('sealHeading').textContent='';
+   if(current||templateIds)clearAccountDesign();
    else{
     // Keep edits made in the local document, but never undo back into an account.
-    const boundary=history.findLastIndex(entry=>entry.seal);
+    const boundary=history.findLastIndex(entry=>entry.seal||entry.templateIds);
     if(boundary>=0){
      history.splice(0,boundary+1);
      $('undo').disabled=!history.length;
@@ -128,6 +139,7 @@ const savedSeals = (() => {
   if(changed){
    $('newSealDialog').close();
    $('mySeals').hidden=$('saveQuick').hidden=!signedIn;
+   $('activeSeal').hidden=!signedIn;
    arrangeHeader();
   }
  }
@@ -165,29 +177,48 @@ const savedSeals = (() => {
    if(current)field.value=current[field.name];
   }
   if(!current)form.elements.title.value=(s.whole?.source.title||S.inscriptionText(s)).slice(0,120);
-  const direct=current&&!copy&&!edit;
-  $('sealHeading').textContent=tr(copy?'saveCopy':edit?'sealDetails':'saveMine');
-  $('sealSubmit').textContent=tr(copy?'saveCopy':current?'save':'saveMine');
+  const overwrite=current&&!copy;
+  $('sealHeading').textContent=overwrite?tr('confirmTitle').replace('{title}',()=>current.title):tr(copy?'saveCopy':'saveMine');
+  $('sealSubmit').textContent=tr(copy?'saveCopy':current?'saveChanges':'saveMine');
+  $('overwriteWarning').hidden=$('chooseCopy').hidden=!overwrite;
+  function chooseCopy(){
+   copy=true;
+   editor.classList.remove('confirm-save');
+   $('overwriteWarning').hidden=$('chooseCopy').hidden=$('sealCopy').hidden=true;
+   $('sealHeading').textContent=$('sealSubmit').textContent=tr('saveCopy');
+  }
+  $('chooseCopy').onclick=()=>{
+   chooseCopy();
+   form.elements.title.focus();
+   form.elements.title.select();
+  };
   $('sealCopy').hidden=true;
   $('sealFeedback').textContent='';
   form.onsubmit=event=>{
    event.preventDefault();
-   if(event.submitter===$('sealCopy')){
-    copy=true;
-    $('sealHeading').textContent=$('sealSubmit').textContent=tr('saveCopy');
-    $('sealCopy').hidden=true;
-   }
+   if(event.submitter===$('sealCopy'))chooseCopy();
    submit(copy,startNew);
   };
-  editor.classList.toggle('quick-save',!!direct);
+  editor.classList.toggle('confirm-save',!!overwrite&&!edit);
   editor.showModal();
-  if(direct)submit(false,startNew);
+  if(overwrite&&!edit)$('sealCancel').focus();
   else form.elements.title.focus();
  }
  editor.oncancel=event=>{if(saving)event.preventDefault()};
  $('sealCancel').onclick=()=>editor.close();
  $('saveAsNew').onclick=()=>save({copy:true});
  $('editSeal').onclick=()=>save({edit:true});
+ function confirmSave(){
+  const pill=$('saveConfirmation');
+  for(const animation of pill.getAnimations())animation.cancel();
+  pill.hidden=designIsDirty();
+  if(pill.hidden)return;
+  $('saveQuickStatus').hidden=true;
+  pill.querySelector('span').textContent=tr('sealSaved');
+  const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:200;
+  const fade=pill.animate([{opacity:1},{opacity:0}],{delay:3000,duration});
+  fade.onfinish=()=>{pill.hidden=true};
+ }
  async function submit(copy,startNew){
   if(saving)return;
   const previous=copy?null:current;
@@ -214,12 +245,12 @@ const savedSeals = (() => {
    designBaseline=baseline;
    updateDesignDirty();
    editor.close();
-   $('saveQuickStatus').hidden=designIsDirty();
-   $('saveQuickStatus').textContent=tr('sealSaved');
+   confirmSave();
    if(startNew&&!designIsDirty())startNewSeal();
   }catch(error){
    if(token===auth.sealSession){
-    editor.classList.remove('quick-save');
+    editor.classList.remove('confirm-save');
+    $('chooseCopy').hidden=true;
     $('sealFeedback').textContent=requestError(error);
     $('sealCopy').hidden=!previous;
    }
@@ -283,6 +314,7 @@ const savedSeals = (() => {
  }
  function show(row){
   selected=row;
+  $('sealTemplate').hidden=row.shape==='whole';
   $('sealDimensions').textContent='';
   $('sealDetailTitle').textContent=row.title;
   $('sealNames').textContent=join([...new Set([row.englishName,row.chineseName,row.inscription])]);
@@ -293,7 +325,7 @@ const savedSeals = (() => {
   if(!detail.open){
    // A new visit may reuse the very same row as a dismissed Open.
    designSerial++;
-   $('sealOpen').disabled=false;
+   $('sealOpen').disabled=$('sealTemplate').disabled=false;
    detail.showModal();
   }
  }
@@ -348,25 +380,29 @@ const savedSeals = (() => {
  $('sealsClose').onclick=()=>collection.close();
  collection.onclose=releaseCards;
  $('sealNew').onclick=$('sealsCreate').onclick=()=>{collection.close();$('newSeal').click()};
- $('sealOpen').onclick=async()=>{
+ $('sealOpen').onclick=()=>openSelected(false);
+ $('sealTemplate').onclick=()=>openSelected(true);
+ async function openSelected(template){
   if(designIsDirty()&&!confirm(tr('replaceSeal')))return;
   const row=selected, serial=++designSerial;
   const active=()=>serial===designSerial&&detail.open&&selected===row;
-  $('sealOpen').disabled=true;
+  $('sealOpen').disabled=$('sealTemplate').disabled=true;
   try{
    const {document:raw,...metadata}=await request(row.id);
    if(!active())return;
    const trial=DesignFile.decode(raw);
    await prepareDesign(trial,G);
    if(!active())return;
-   openDocument(trial,metadata);
+   if(template&&trial.whole)throw Error('sealFailure');
+   openDocument(trial,template?null:metadata,template);
    detail.close();
    collection.close();
+   if(template){$('text').focus();$('text').select()}
   }catch(error){if(active())$('sealError').textContent=requestError(error)}
-  finally{if(active())$('sealOpen').disabled=false}
- };
- function allowSignOut(){
-  return !current||!designIsDirty()||confirm(tr('signOutDraft'));
+  finally{if(active())$('sealOpen').disabled=$('sealTemplate').disabled=false}
  }
- return {session,save,allowSignOut,current:()=>current,restore};
+ function allowSignOut(){
+  return !(current||templateIds)||!designIsDirty()||confirm(tr('signOutDraft'));
+ }
+ return {session,save,allowSignOut,current:()=>current,templateIds:()=>templateIds,restore};
 })();

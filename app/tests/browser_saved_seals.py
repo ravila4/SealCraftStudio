@@ -177,7 +177,7 @@ def exercise(browser, origin, chinese, key, width):
     assert code.inner_text() == (
         "SealCraft Studio 原始碼 — MIT 授權條款" if chinese else "SealCraft Studio code — MIT License"
     )
-    assert licenses.locator(".license-links a").count() == 8
+    assert licenses.locator(".license-links a").count() == 12
     assert dialog.evaluate("d => d.scrollWidth <= d.clientWidth")
     assert page.locator("#aboutClose:focus").count()
     links = licenses.locator("a").all()
@@ -262,6 +262,8 @@ def exercise(browser, origin, chinese, key, width):
     wait("s.inscriptionText==='王王'")
     page.route("**/seals/*", lambda route: route.fulfill(status=409, json={}), times=1)
     click("saveQuick")
+    assert "Fox" in page.inner_text("#sealHeading")
+    click("sealSubmit")
     wait("$('sealFeedback').textContent===tr('sealConflict')")
     assert page.evaluate("designIsDirty()")
     click("sealCopy")
@@ -329,10 +331,8 @@ def regression(browser, origin, keys, case):
         page.click("#" + name)
 
     def save():
-        first = run("!savedSeals.current()")
         page.click("#saveQuick")
-        if first:
-            page.click("#sealSubmit")
+        page.click("#sealSubmit")
 
     # Hold a response only after the database has committed.
     def delay(method):
@@ -934,6 +934,7 @@ def regression(browser, origin, keys, case):
             page.unroute("**/seals/" + row["id"])
             run("p().nodes=[[1,2]]")
             page.click("#saveQuick")
+            page.click("#sealSubmit")
             assert run("$('sealFeedback').textContent===tr('designNodeEdits')")
             page.click("#sealCancel")
             run("p().nodes=null")
@@ -1080,6 +1081,25 @@ def regression(browser, origin, keys, case):
         assert run("!$('matchCards').childElementCount")
         assert run("!G.some(g=>g.sourceRecord?.id==='private')")
         assert not page.locator('[data-source-form*="private"]').count()
+    elif case == "template":
+        save()
+        wait("!!savedSeals.current()")
+        original = run("savedSeals.current().id")
+        raw = run("DesignFile.encode(s,G)")
+        page.click("#mySeals")
+        page.click(".saved-card")
+        page.click("#sealTemplate")
+        wait("!savedSeals.current()")
+        page.fill("#text", "王王")
+        page.press("#text", "Enter")
+        wait("s.inscriptionText==='王王'")
+        save()
+        wait("!!savedSeals.current()")
+        assert run("savedSeals.current().id") != original
+        reopen("安王")
+        assert run("savedSeals.current().id") == original
+        assert run("savedSeals.current().revision") == 1
+        assert run("DesignFile.encode(s,G)") == raw
     elif case == "backup":
         save()
         wait("!!savedSeals.current()")
@@ -1133,6 +1153,7 @@ if __name__ == "__main__":
             )
             keys[scenario] = studio_cookies(user)
         cases = [
+            "template",
             "legacy",
             "edits",
             "bad-pilot",
