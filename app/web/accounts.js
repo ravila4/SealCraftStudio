@@ -39,6 +39,8 @@
  try{
   if(typeof BroadcastChannel==='function')changes=new BroadcastChannel('sealcraft-auth');
  }catch{} // Restricted contexts still refresh on visibility changes.
+ let openGifts=location.hash==='#my-seals',promptForGift=openGifts;
+ if(openGifts)window.history.replaceState(null,'',location.pathname+location.search);
  let session,serial=0,busy=false,popup=null,remaining=3,challenge;
  function status(key){
   $('accountStatus').hidden=!key;
@@ -195,6 +197,13 @@
    trigger.hidden=false;
    if(changed&&dialog.open&&!keepOpen)dialog.close();
    else if(changed&&dialog.open&&session.email)$('signOut').focus();
+   if(openGifts){
+    if(session.email){
+     openGifts=false;
+     if(dialog.open)dialog.close();
+     $('mySeals').click();
+    }else if(promptForGift){promptForGift=false;trigger.click()}
+   }
    // A lost logout response can leave this refresh as the only confirmation.
    if(previous&&next.sealSession===null)changes?.postMessage({signedOut:previous});
    else if(changed&&announce===true)changes?.postMessage('changed');

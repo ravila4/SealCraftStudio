@@ -449,6 +449,7 @@
    <label class="field"><span data-t="sealSearch"></span><input id="sealQuery" type="search"></label>
    <label class="field"><span data-t="sealShape"></span><select id="sealShape"></select></label>
    <label class="field"><span data-t="sealState"></span><select id="sealFilter"><option value="" data-t="allSeals"></option><option value="draft" data-t="inProgress"></option><option value="finished" data-t="sealFinished"></option></select></label>
+   <label class="field"><span data-t="sealOrigin"></span><select id="sealOrigin"><option value="" data-t="allSeals"></option><option value="mine" data-t="myDesigns"></option><option value="shared" data-t="sharedWithMe"></option></select></label>
    <label class="field"><span data-t="sealSort"></span><select id="sealSort"><option value="recent" data-t="lastEdit"></option><option value="title" data-t="sealTitle"></option></select></label>
   </div>
   <div class="seal-summary"><span id="sealCount" role="status"></span><button id="sealNew" class="quiet" data-t="newSeal"></button></div>
@@ -463,11 +464,35 @@
  <p id="sealInfo"></p>
  <p id="sealDimensions"></p>
  <p id="sealNotes"></p>
+ <blockquote id="receivedPostcard" hidden></blockquote>
+ <p id="shareResult" role="status"></p>
  <p id="sealError" role="status"></p>
  <div class="button-row">
   <button id="sealOpen" class="primary" data-t="openStudio"></button>
+  <button id="sealShare" data-t="shareSeal" aria-haspopup="dialog"></button>
   <button id="sealTemplate" data-t="useTemplate"></button>
  </div>
+</dialog>
+<dialog id="shareDialog" aria-labelledby="shareHeading">
+ <div class="dialog-head"><h2 id="shareHeading" data-t="shareSeal"></h2><button id="shareCancel" class="quiet" data-t="cancel"></button></div>
+ <form id="shareForm">
+  <div class="share-fields">
+   <label class="field"><span data-t="shareEmail"></span><input type="email" id="shareEmail" maxlength="254" autocomplete="off" required autofocus></label>
+   <label class="field"><span data-t="shareName"></span><input id="shareName" maxlength="60" autocomplete="given-name" required></label>
+   <label class="field"><span data-t="shareMessage"></span><textarea id="shareMessage" maxlength="500" rows="4"></textarea></label>
+   <p class="hint" data-t="shareHint"></p>
+  </div>
+  <section id="postcard" lang="en">
+   <strong>SealCraft Studio</strong>
+   <h3>A seal for you</h3>
+   <div id="giftPicture"></div>
+   <div id="giftCharacters" lang="zh"></div>
+   <i id="giftEnglish"></i>
+   <p id="giftMessage" dir="auto"></p>
+   <i id="giftSignature"></i>
+  </section>
+  <div class="button-row"><span id="shareStatus" role="status"></span><button class="primary" id="shareSend" data-t="shareSend"></button></div>
+ </form>
 </dialog>
 <dialog id="sealSave" aria-labelledby="sealHeading">
  <div class="dialog-head"><h2 id="sealHeading" data-t="saveMine"></h2><button id="sealCancel" class="quiet" data-t="cancel"></button></div>

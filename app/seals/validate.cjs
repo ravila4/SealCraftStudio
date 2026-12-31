@@ -9,6 +9,8 @@ if (doc.version !== Design.VERSION || doc.format !== 'SealCraft-design') process
 const state = Design.decode(raw);
 LegacySource.restore(state, registry);
 SourceForms.restoreDesign(state, registry);
-process.stdout.write(JSON.stringify(state.whole
+if (process.argv[2] === "--artwork") {
+  process.stdout.write(require("./artwork.cjs")(state, registry, process.argv[3]));
+} else process.stdout.write(JSON.stringify(state.whole
   ? {shape: 'whole', inscription: ''}
   : {shape: state.shape, inscription: state.inscriptionText}));

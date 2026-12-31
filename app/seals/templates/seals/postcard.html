@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A seal for you</title>
+</head>
+<body style="margin:0;background:#f1ebe1;color:#312923">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f1ebe1;font:16px/1.55 Arial,sans-serif">
+<tr><td align="center" style="padding:28px 12px">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#fffcf5;border:1px solid #ded3c1;border-top:4px solid #a43328">
+<tr><td align="center" style="padding:30px 22px 26px;overflow-wrap:anywhere;word-break:break-word">
+<div style="font:bold 15px Georgia,serif;color:#963629">SealCraft Studio</div>
+<h1 style="font:normal 34px/1.2 Georgia,serif;margin:14px 0 26px">A seal for you</h1>
+<img src="cid:{{ cid }}" width="174" height="174" alt="Seal impression {{ characters }}" style="display:block;margin:auto">
+<div lang="zh" style="margin-top:16px;font:26px/1.4 Georgia,'Songti TC',serif;letter-spacing:3px">{{ characters }}</div>
+{% if seal.english_name %}<div style="font:italic 18px/1.5 Georgia,serif;color:#71594b">{{ seal.english_name }}</div>{% endif %}
+<div style="margin:24px auto 18px;width:42px;border-top:1px solid #cbb79e"></div>
+{% if seal.message %}<div dir="auto" style="font:20px/1.5 Georgia,serif">{{ seal.message|linebreaksbr }}</div>{% endif %}
+<div style="margin:10px 0 26px;font:italic 18px Georgia,serif;color:#71483a">— {{ seal.shared_by }}</div>
+<a href="{{ url }}" style="display:inline-block;background:#9f3429;border-radius:6px;color:white;text-decoration:none;padding:12px 22px;font:bold 16px/1.4 Arial,sans-serif">Open in SealCraft</a>
+<p style="max-width:390px;margin:18px auto 0;color:#625548;font:15px/1.55 Arial,sans-serif">Sign in with this email address to find your copy in <strong>My Seals</strong>. New to SealCraft? Create a free account within 30 days and your seal will be waiting for you.</p>
+</td></tr>
+<tr><td align="center" style="padding:18px 22px;border-top:1px solid #e6dac9;color:#625548;font:14px/1.55 Arial,sans-serif">Both files are yours to keep, even without an account.<br>Print the <strong>SVG</strong> or open the <strong>JSON</strong> in Studio to edit your seal.</td></tr>
+</table>
+</td></tr></table>
+</body></html>

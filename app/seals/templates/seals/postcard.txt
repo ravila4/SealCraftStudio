@@ -1,0 +1,14 @@
+{% autoescape off %}A seal for you
+
+{{ characters }}
+{{ seal.english_name }}
+
+{{ seal.message }}
+— {{ seal.shared_by }}
+
+Open My Seals at {{ url }}
+
+Sign in with this email address to find your copy under Shared with me. New to SealCraft Studio? Create a free account within 30 days and your seal will be waiting for you.
+
+The attached SVG is ready to print. Open the JSON in Studio to edit your seal, even without an account.
+{% endautoescape %}

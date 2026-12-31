@@ -1,6 +1,13 @@
 'use strict';
 const savedSeals = (() => {
  Object.assign(en,{
+  shareSeal:'Share with a Friend',shareEmail:'Recipient’s email',shareName:'Your name',shareMessage:'Personal message (optional)',
+  shareHint:'Includes an editable copy, SVG and JSON. Your description stays private.',
+  shareSend:'Send seal',shareSending:'Sending…',shareSent:'Seal sent to ',sharedWithMe:'Shared with me',myDesigns:'Mine',sealOrigin:'Source',
+  shareLimit:'Too many postcards. Please try again in an hour.',shareUnavailable:'Email sharing is unavailable here.',
+  shareIncomplete:'This seal needs complete outlines. Check for missing characters or local fonts in Studio.',
+  shareFailed:'Couldn’t confirm delivery. Check the address and try again.',shareChanged:'The saved seal changed. Reopen it before sharing.',
+  sharedFrom:'From ',
   useTemplate:'Use as template',saveChanges:'Save changes',confirmTitle:'Save changes to “{title}”?',
   overwriteWarning:'Saving will replace the original seal. Choose Save as new to keep both versions.',
   signOutDraft:'Signing out will clear the open seal and Undo history. Discard unsaved changes?', mySeals:'My Seals', firstSeal:'Make your first seal', firstHint:'Save a design in Studio to return to it here.',
@@ -16,6 +23,12 @@ const savedSeals = (() => {
   previewMissing:'Preview unavailable', sealPending:'Saving…'
  });
  Object.assign(zh,{
+  shareSeal:'分享給朋友',shareEmail:'收件者電郵',shareName:'你的名字',shareMessage:'留言（選填）',
+  shareHint:'對方會收到可編輯的印章副本、明信片及 SVG 和 JSON 檔案。你的描述不會分享。',
+  shareSend:'寄出印章',shareSending:'寄送中…',shareSent:'印章已寄給 ',sharedWithMe:'與我分享',myDesigns:'我的作品',sealOrigin:'來源',
+  shareLimit:'寄送次數過多，請一小時後再試。',shareUnavailable:'暫時無法使用電郵分享。',
+  shareIncomplete:'印章輪廓不完整。請在工作室檢查缺字或本機字型。',shareFailed:'無法確認寄送結果。請檢查地址後再試。',
+  shareChanged:'印章已變更，請重新開啟後再分享。',sharedFrom:'來自 ',
   useTemplate:'套用為範本',saveChanges:'儲存變更',confirmTitle:'要儲存「{title}」的變更嗎？',
   overwriteWarning:'儲存後將覆蓋原印章。選擇「另存新印章」即可保留兩個版本。',
   signOutDraft:'登出將清除目前的印章與復原記錄。要捨棄未儲存的變更嗎？', mySeals:'我的印章', firstSeal:'製作第一枚印章', firstHint:'在工作室儲存設計後，即可在這裡再次開啟。',
@@ -31,7 +44,8 @@ const savedSeals = (() => {
  });
  $('mySeals').textContent=tr('mySeals');
  const collection=$('sealsDialog'), detail=$('sealDetail'), editor=$('sealSave'), form=$('sealEdit');
- for(const dialog of [collection,detail,editor]){
+ const sharing=$('shareDialog'),shareForm=$('shareForm');
+ for(const dialog of [collection,detail,editor,sharing]){
   for(const el of dialog.querySelectorAll('[data-t]'))el.textContent=tr(el.dataset.t);
  }
  let auth=null, current=null, rows=[], generation=0, selected=null, saving=false;
@@ -116,7 +130,10 @@ const savedSeals = (() => {
   if(auth?.sealSession && auth.sealSession!==next.sealSession){
    clearRedo();
    releaseCards();
-   for(const dialog of [detail,editor,collection])dialog.close();
+   for(const dialog of [sharing,detail,editor,collection])dialog.close();
+   clearShare();
+   $('receivedPostcard').replaceChildren();
+   $('shareResult').textContent='';
    setSaving(false);
    forgetCreate();
    retry=null;
@@ -145,7 +162,7 @@ const savedSeals = (() => {
  }
  async function request(id='',body,key){
   const token=auth.sealSession;
-  const options={cache:'no-store',headers:{'X-Seal-Session':token},signal:AbortSignal.timeout(15000)};
+  const options={cache:'no-store',headers:{'X-Seal-Session':token},signal:AbortSignal.timeout(id.endsWith('/share')?25000:15000)};
   if(body){
    options.method='POST';
    if(key)options.headers['Idempotency-Key']=key;
@@ -155,7 +172,7 @@ const savedSeals = (() => {
   }
   const response=await fetch('/seals/'+id,options);
   if(response.status===401)savedSeals.onUnauthorized(token);
-  if(!response.ok)throw Error(response.status===409?'sealConflict':'sealFailure');
+  if(!response.ok)throw Object.assign(Error(response.status===409?'sealConflict':'sealFailure'),{status:response.status});
   const result=await response.json();
   if(!body&&token!==auth.sealSession)throw Error('sealFailure');
   return result;
@@ -321,6 +338,9 @@ const savedSeals = (() => {
   $('sealNotes').textContent=row.description;
   const updated=date(row,{dateStyle:lang==='zh'?'long':'medium'});
   $('sealInfo').textContent=[shapeName(row.shape),statusName(row),updated].join(' · ');
+  $('shareResult').textContent='';
+  $('receivedPostcard').hidden=!row.sharedBy;
+  $('receivedPostcard').replaceChildren(row.message||'',element('i','— '+row.sharedBy));
   $('sealError').textContent='';
   picture($('sealPicture'),row);
   if(!detail.open){
@@ -335,7 +355,9 @@ const savedSeals = (() => {
   if(detail.open&&!$('sealPicture').querySelector('img'))observer.observe($('sealPicture'));
   const query=$('sealQuery').value.trim().normalize().toLowerCase();
   const shape=$('sealShape').value,status=$('sealFilter').value;
+  const origin=$('sealOrigin').value;
   const matches=rows.filter(row=>
+   (!origin||!!row.sharedBy===(origin==='shared'))&&
    (!shape||shape===row.shape)&&(!status||status===row.status)&&
    [row.title,row.englishName,row.chineseName,row.inscription,row.description]
     .some(text=>text.normalize().toLowerCase().includes(query)));
@@ -349,17 +371,18 @@ const savedSeals = (() => {
     element('span',join([row.inscription,shapeName(row.shape)])),
     element('small',join([statusName(row),date(row)]),row.status));
    card.onclick=()=>show(row);
+   if(row.sharedBy)card.append(element('span',tr('sharedFrom')+row.sharedBy,'shared-by'));
    $('sealGrid').append(card);
    picture(paper,row);
   }
  }
  function clear(){
-  $('sealQuery').value=$('sealShape').value=$('sealFilter').value='';
+  $('sealQuery').value=$('sealOrigin').value=$('sealShape').value=$('sealFilter').value='';
   $('sealSort').value='recent';
   renderRows();
  }
  $('sealClear').onclick=clear;
- for(const id of ['sealQuery','sealShape','sealFilter','sealSort'])$(id).oninput=renderRows;
+ for(const id of ['sealQuery','sealShape','sealFilter','sealOrigin','sealSort'])$(id).oninput=renderRows;
  $('mySeals').onclick=async()=>{
   const serial=++generation;
   $('sealsEmpty').hidden=$('sealsCollection').hidden=true;
@@ -376,6 +399,55 @@ const savedSeals = (() => {
    for(const shape of new Set(rows.map(row=>row.shape)))$('sealShape').add(new Option(shapeName(shape),shape));
    clear();
   }catch{if(serial===generation)$('sealsMessage').textContent=tr('sealFailure')}
+ };
+ let shareKey;
+ function clearShare(){
+  shareKey=null;
+  shareForm.reset();
+  $('giftPicture').replaceChildren();
+  for(const id of ['giftCharacters','giftEnglish','giftMessage','giftSignature','shareStatus'])$(id).textContent='';
+  lockShare(false);
+ }
+ function lockShare(busy){
+  for(const field of shareForm.elements)field.disabled=busy;
+  $('shareCancel').disabled=busy;
+ }
+ function previewNote(){
+  $('giftMessage').textContent=$('shareMessage').value.trim();
+  const name=$('shareName').value.trim();
+  $('giftSignature').textContent=name?'— '+name:'';
+ }
+ shareForm.oninput=previewNote;
+ $('sealShare').onclick=()=>{
+  clearShare();
+  shareKey=crypto.randomUUID();
+  $('giftCharacters').textContent=selected.inscription||selected.chineseName;
+  $('giftEnglish').textContent=selected.englishName;
+  picture($('giftPicture'),selected);
+  sharing.showModal();
+ };
+ $('shareCancel').onclick=()=>sharing.close();
+ sharing.oncancel=event=>{if($('shareSend').disabled)event.preventDefault()};
+ sharing.onclose=()=>{if(!sharing.open)clearShare()};
+ shareForm.onsubmit=async event=>{
+  event.preventDefault();
+  if($('shareSend').disabled)return;
+  const key=shareKey,row=selected,email=$('shareEmail').value.trim();
+  const signature=$('shareName').value.trim(),message=$('shareMessage').value.trim();
+  if(!signature){$('shareName').value='';$('shareName').reportValidity();return}
+  lockShare(true);
+  $('shareStatus').textContent=tr('shareSending');
+  try{
+   await request(row.id+'/share',{email,signature,message,revision:row.revision},key);
+   if(key!==shareKey)return;
+   sharing.close();
+   $('shareResult').textContent=tr('shareSent')+email;
+  }catch(error){
+   if(key!==shareKey)return;
+   lockShare(false);
+   const reason={403:'shareUnavailable',409:'shareChanged',422:'shareIncomplete',429:'shareLimit'};
+   $('shareStatus').textContent=tr(reason[error.status]||'shareFailed');
+  }
  };
  $('sealBack').onclick=()=>detail.close();
  $('sealsClose').onclick=()=>collection.close();

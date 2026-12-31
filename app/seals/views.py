@@ -1,7 +1,7 @@
 import json
-from pathlib import Path
 import shutil
 import subprocess
+from pathlib import Path
 from uuid import UUID
 
 from django.db.models import F
@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 from django.views.decorators.http import require_http_methods
 
-from .models import Seal
+from .models import Seal, collect_gifts
 
 
 def seal_session(request):
@@ -74,18 +74,20 @@ def decode(body, updating):
 
 
 def item(row):
-    return dict(
-        id=str(row.pk),
-        title=row.title,
-        englishName=row.english_name,
-        chineseName=row.chinese_name,
-        description=row.description,
-        inscription=row.inscription,
-        shape=row.shape,
-        status=row.status,
-        updated=row.updated.isoformat(),
-        revision=row.revision,
-    )
+    return {
+        "id": str(row.pk),
+        "title": row.title,
+        "englishName": row.english_name,
+        "chineseName": row.chinese_name,
+        "description": row.description,
+        "inscription": row.inscription,
+        "shape": row.shape,
+        "status": row.status,
+        "updated": row.updated.isoformat(),
+        "revision": row.revision,
+        "sharedBy": row.shared_by,
+        "message": row.message,
+    }
 
 
 @require_http_methods(["GET", "POST"])
@@ -98,6 +100,7 @@ def designs(request, pk=None):
         return JsonResponse({}, status=403)
     owned = Seal.objects.filter(owner=request.user)
     if request.method == "GET" and pk is None:
+        collect_gifts(request.user)
         return JsonResponse(
             {
                 "items": [
@@ -137,4 +140,15 @@ def designs(request, pk=None):
     )
     if not changed:
         return JsonResponse({}, status=409)
-    return JsonResponse(item(Seal(pk=pk, revision=revision + 1, updated=now, **fields)))
+    return JsonResponse(
+        item(
+            Seal(
+                pk=pk,
+                revision=revision + 1,
+                updated=now,
+                shared_by=row.shared_by,
+                message=row.message,
+                **fields,
+            )
+        )
+    )
