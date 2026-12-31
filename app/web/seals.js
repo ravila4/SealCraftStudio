@@ -59,6 +59,8 @@ const savedSeals = (() => {
  }
  let auth=null, current=null, rows=[], generation=0, selected=null, saving=false;
  const previews=new Map();
+ // The server refuses a larger preview. My Seals draws those seals from their document.
+ const MAX_PREVIEW=262144;
  let retry=null;
  const pendingKey='sealcraft.pendingCreate';
  function forgetCreate(){
@@ -352,6 +354,8 @@ const savedSeals = (() => {
   $('sealFeedback').textContent=tr('sealPending');
   try{
    body.document=DesignFile.encode(s,G);
+   const art=cardArt(s,G);
+   body.preview=art.length>MAX_PREVIEW?'':art;
    const key=previous?null:await createKey(body,token,!!current);
    if(token!==auth.sealSession)return;
    const row=await request(previous?.id,body,key);
@@ -386,23 +390,29 @@ const savedSeals = (() => {
   if(style)node.className=style;
   return node;
  }
+ function cardArt(design,registry){
+  return design.positions.some(pos=>pos.pendingFont)?'':C.layered(design,registry,'card').svg;
+ }
  async function preview(node){
   const id=node.dataset.id, serial=generation;
   const active=()=>serial===generation&&node.isConnected&&node.dataset.id===id;
   try{
    if(!previews.has(id)){
     const summary=rows.find(row=>row.id===id);
-    const {document:raw,...metadata}=await request(id);
+    const {document:raw,preview:stored,dimensions:storedSize,...metadata}=await request(id+'/preview');
     if(!active())return;
-    const trial=DesignFile.decode(raw), registry=G.filter(g=>!g.sourceRecord);
-    await prepareDesign(trial,registry);
-    if(!active())return;
-    restoreSources(trial,registry);
-    if(trial.positions.some(pos=>pos.pendingFont))throw Error();
-    const art=C.layered(trial,registry,'card');
-    const size=trial.dimensions;
+    let svg=stored,size=storedSize;
+    if(!svg){
+     const trial=DesignFile.decode(raw), registry=G.filter(g=>!g.sourceRecord);
+     await prepareDesign(trial,registry);
+     if(!active())return;
+     restoreSources(trial,registry);
+     svg=cardArt(trial,registry);
+     if(!svg)throw Error();
+     size=trial.dimensions;
+    }
     const dimensions=size?size.width+' × '+size.height+' mm':'';
-    const url=URL.createObjectURL(new Blob([art.svg],{type:'image/svg+xml'}));
+    const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
     if(metadata.revision>summary.revision){
      Object.assign(summary,metadata);
      if(previews.has(id))URL.revokeObjectURL(previews.get(id).url);

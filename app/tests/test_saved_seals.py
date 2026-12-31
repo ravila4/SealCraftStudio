@@ -42,6 +42,7 @@ def body():
     )
     return dict(
         document=raw,
+        preview="<svg/>",
         title="Library",
         englishName="Longevity",
         chineseName="長壽",
@@ -58,11 +59,12 @@ def test_edit_details_preserves_artwork_and_checks_revision(body):
     client = signed("details")
     original = post(client, body).json()
     path = url + original["id"]
-    details = {k: v for k, v in body.items() if k != "document"}
+    details = {k: v for k, v in body.items() if k not in ("document", "preview")}
     details.update(title="Renamed", description="New notes", revision=1)
     assert post(client, details, path).status_code == 200
     saved = client.get(path).json()
     assert saved["document"] == body["document"]
+    assert client.get(path + "/preview").json()["preview"] == body["preview"]
     assert saved["inscription"] == original["inscription"]
     assert saved["title"] == "Renamed" and saved["description"] == "New notes"
     assert post(client, details, path).status_code == 409
@@ -103,6 +105,52 @@ def test_private_collection(body):
     assert "no-store" in a.get(path)["Cache-Control"]
 
 
+def test_stored_preview_replaces_the_document(body):
+    client = signed("alpha")
+    row = post(client, body).json()
+    path = url + row["id"]
+    assert client.get(path + "/preview").json() == {
+        **row,
+        "preview": "<svg/>",
+        "dimensions": None,
+    }
+    assert "preview" not in client.get(url).json()["items"][0]
+    assert "preview" not in client.get(path).json()
+
+
+def test_preview_follows_the_saved_revision(body):
+    client = signed("alpha")
+    path = url + post(client, body).json()["id"]
+    document = json.loads(body["document"])
+    document["state"]["dimensions"] = {"width": 50, "height": 45}
+    change = {
+        **body,
+        "revision": 1,
+        "preview": "<svg>new</svg>",
+        "document": json.dumps(document),
+    }
+    assert post(client, change, path).status_code == 200
+    saved = client.get(path + "/preview").json()
+    assert (saved["preview"], saved["revision"]) == ("<svg>new</svg>", 2)
+    assert saved["dimensions"] == {"width": 50, "height": 45}
+
+
+def test_seal_without_preview_returns_its_document(body):
+    client = signed("alpha")
+    path = url + post(client, {**body, "preview": ""}).json()["id"]
+    assert client.get(path + "/preview").json() == client.get(path).json()
+
+
+def test_preview_is_private(body):
+    owner = signed("alpha")
+    path = url + post(owner, body).json()["id"] + "/preview"
+    assert Client(HTTP_HOST=host).get(path).status_code == 401
+    assert owner.get(path, HTTP_X_SEAL_SESSION="expired").status_code == 403
+    assert signed("beta").get(path).status_code == 404
+    assert post(owner, body, path).status_code == 405
+    assert "no-store" in owner.get(path)["Cache-Control"]
+
+
 def test_guards(body):
     a = signed("alpha")
     assert (
@@ -130,6 +178,8 @@ def test_validation(body):
         {"status": "sold"},
         {"document": "a" * (4 * 1024 * 1024 + 1)},
         {"revision": 0},
+        {"preview": None},
+        {"preview": "a" * 262145},
     ]:
         assert post(a, {**body, **change}).status_code in (400, 413)
     assert not a.get(url).json()["items"]

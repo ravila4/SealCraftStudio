@@ -384,7 +384,7 @@ def regression(browser, origin, keys, case):
         return run(
             """async ([title,document,previous])=>{
           const auth=await (await fetch('/auth/session')).json();
-          const body={title,document,status:'draft',englishName:'',chineseName:'',description:''};
+          const body={title,document,status:'draft',englishName:'',chineseName:'',description:'',preview:''};
           if(previous)body.revision=previous.revision;
           const response=await fetch('/seals/'+(previous?.id||''),{
             method:'POST',body:JSON.stringify(body),
@@ -1164,6 +1164,44 @@ def regression(browser, origin, keys, case):
         assert run("savedSeals.current().id") == original
         assert run("savedSeals.current().revision") == 1
         assert run("DesignFile.encode(s,G)") == raw
+    elif case in ("stored-preview", "large-preview"):
+        run("s.dimensions={width:50,height:45}")
+        if case == "large-preview":
+            run("""() => {
+              const layered=C.layered;
+              C.layered=(...args)=>{
+                const art=layered(...args);
+                return args[2]==='card'?{...art,svg:art.svg+' '.repeat(262144)}:art;
+              };
+            }""")
+        expected = run("C.layered(s,G,'card').svg")
+        save()
+        wait("!!savedSeals.current()")
+        run("""() => {
+          window.prepared=0;
+          const prepare=prepareDesign;
+          prepareDesign=(...args)=>{prepared++;return prepare(...args)};
+        }""")
+        page.click("#mySeals")
+        page.wait_for_selector(".saved-card img")
+        wait("document.querySelector('.saved-card img').naturalWidth>0")
+        # Only a seal without a stored preview needs its fonts to draw the card.
+        assert run("prepared") == (0 if case == "stored-preview" else 1)
+        if case == "stored-preview":
+            page.click(".saved-card")
+            page.wait_for_selector("#sealPicture img")
+            assert page.inner_text("#sealDimensions") == "50 × 45 mm"
+            assert (
+                page.evaluate(
+                    """async id => {
+              const {sealSession}=await (await fetch('/auth/session')).json();
+              const headers={'X-Seal-Session':sealSession};
+              return (await (await fetch('/seals/'+id+'/preview',{headers})).json()).preview;
+            }""",
+                    run("savedSeals.current().id"),
+                )
+                == expected
+            )
     elif case == "backup":
         save()
         wait("!!savedSeals.current()")
@@ -1259,6 +1297,8 @@ if __name__ == "__main__":
             "retry",
             "backup",
             "preview",
+            "stored-preview",
+            "large-preview",
         ]
         sessions = {}
         for case in [*cases, "other", "replacement"]:

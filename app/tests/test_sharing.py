@@ -46,6 +46,7 @@ def gift(settings):
     )
     body = {
         "document": raw,
+        "preview": "<svg/>",
         "title": "Personal",
         "englishName": "Wang An",
         "chineseName": "王安",
@@ -104,6 +105,7 @@ def test_verified_recipient_gets_one_independent_copy(gift):
     assert row["sharedBy"] == "Ricardo" and row["message"] == data["message"]
     assert row["description"] == ""
     copy = url + row["id"]
+    assert friend.get(copy + "/preview").json()["preview"] == body["preview"]
     assert sender.get(copy).status_code == 404
     assert post(friend, dict(body, revision=1, title="Mine"), copy).status_code == 200
     assert sender.get(path).json()["title"] == "Personal"

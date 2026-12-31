@@ -28,6 +28,8 @@ class Seal(models.Model):
     inscription = models.CharField(max_length=64, blank=True)
     shape = models.CharField(max_length=24)
     document = models.TextField()
+    # Card SVG drawn by Studio at save time. Empty when it was too large to keep.
+    preview = models.TextField(blank=True)
     revision = models.PositiveIntegerField(default=1)
     created = models.DateTimeField(auto_now_add=True)
     updated = models.DateTimeField(auto_now=True)

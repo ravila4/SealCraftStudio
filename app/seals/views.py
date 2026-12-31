@@ -8,7 +8,7 @@ from django.db.models import F
 from django.http import JsonResponse
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
-from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from .models import Seal, collect_gifts
 
@@ -18,6 +18,15 @@ def seal_session(request):
         return salted_hmac(
             "seals", request.session.session_key, algorithm="sha256"
         ).hexdigest()
+
+
+def access_error(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({}, status=401)
+    if not constant_time_compare(
+        request.headers.get("X-Seal-Session", ""), seal_session(request)
+    ):
+        return JsonResponse({}, status=403)
 
 
 def decode(body, updating):
@@ -33,6 +42,7 @@ def decode(body, updating):
         raise ValueError
     if not updating or "document" in data:
         fields["document"] = 4194304
+        fields["preview"] = 262144
     if set(data) != set(fields) | (
         {"revision"} if updating else set()
     ):
@@ -74,7 +84,12 @@ def decode(body, updating):
     summary = json.loads(result.stdout)
     if "\0" in summary["inscription"]:
         raise ValueError
-    return dict(details, document=data["document"], **summary), data.get("revision")
+    return dict(
+        details,
+        document=data["document"],
+        preview=data["preview"],
+        **summary,
+    ), data.get("revision")
 
 
 def item(row):
@@ -94,19 +109,9 @@ def item(row):
     }
 
 
-def check_seal_session(request):
-    if not request.user.is_authenticated:
-        return JsonResponse({}, status=401)
-    if not constant_time_compare(
-        request.headers.get("X-Seal-Session", ""), seal_session(request)
-    ):
-        return JsonResponse({}, status=403)
-    return None
-
-
 @require_POST
 def delete_seal(request, pk):
-    if denied := check_seal_session(request):
+    if denied := access_error(request):
         return denied
     if request.content_type != "application/json" or len(request.body) > 1024:
         return JsonResponse({}, status=400)
@@ -126,9 +131,23 @@ def delete_seal(request, pk):
     return JsonResponse({})
 
 
+@require_GET
+def preview(request, pk):
+    if denied := access_error(request):
+        return denied
+    row = Seal.objects.filter(owner=request.user, pk=pk).first()
+    if row is None:
+        return JsonResponse({}, status=404)
+    if not row.preview:
+        # Studio draws this seal from its document.
+        return JsonResponse({**item(row), "document": row.document})
+    dimensions = json.loads(row.document)["state"].get("dimensions")
+    return JsonResponse({**item(row), "preview": row.preview, "dimensions": dimensions})
+
+
 @require_http_methods(["GET", "POST"])
 def designs(request, pk=None):
-    if denied := check_seal_session(request):
+    if denied := access_error(request):
         return denied
     owned = Seal.objects.filter(owner=request.user)
     if request.method == "GET" and pk is None:
@@ -137,14 +156,16 @@ def designs(request, pk=None):
             {
                 "items": [
                     item(row)
-                    for row in owned.defer("document").order_by("-updated", "id")
+                    for row in owned.defer("document", "preview").order_by(
+                        "-updated", "id"
+                    )
                 ]
             }
         )
     if pk:
         target = owned.filter(pk=pk)
         if request.method == "POST":
-            target = target.defer("document")
+            target = target.defer("document", "preview")
         row = target.first()
         if row is None:
             return JsonResponse({}, status=404)
