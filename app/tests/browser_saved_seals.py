@@ -238,7 +238,9 @@ def exercise(browser, origin, chinese, key, width):
     assert page.inner_text("#sealDimensions") == ""
     separator = "、" if chinese else ", "
     assert page.inner_text("#sealNames") == separator.join(["Longevity", "長壽", "安王"])
-    assert page.inner_text("#sealInfo").count(separator) == 2
+    shape, status, updated = page.inner_text("#sealInfo").split(" · ")
+    assert shape and status
+    assert ("年" in updated and "月" in updated) if chinese else ", " in updated
     click("sealOpen")
     wait("s.inscriptionText==='安王'")
     assert page.evaluate("DesignFile.encode(s,G)") == raw
