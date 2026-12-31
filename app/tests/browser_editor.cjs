@@ -203,7 +203,7 @@ test('one file menu moves into More on phones and opens the device picker direct
     await page.setViewportSize({width, height: 640});
     const phone = width < 960;
     const trigger = phone ? '#navTrigger' : '#fileTrigger';
-    await page.waitForSelector(trigger);
+    await page.locator(phone ? '#navMenu #designOpen' : '#fileMenu #designOpen').waitFor({state:'attached'});
     assert(await page.isHidden('#saveQuick'));
     await page.locator(trigger).press('Enter');
     const items = await page.locator('[popover]:popover-open button:visible').evaluateAll(nodes => nodes.map(b => b.id));
