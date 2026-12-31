@@ -50,6 +50,12 @@
   const ends=letters.length>1?[letters[0],letters.at(-1)]:letters;
   return ends.map(letter=>Array.from(letter.toUpperCase())[0]).join('');
  }
+ function avatarHue(address){
+  // Keep the color stable across visits and leave the reds for editor actions.
+  let hue=0;
+  for(const char of address)hue=(hue*31+char.codePointAt(0))%256;
+  return 40+hue;
+ }
  function display(code=false){
   const signed=!!session.email;
   const {google,email}=session.providers||{};
@@ -57,7 +63,10 @@
   const retry=popup?.retry&&!signed;
   trigger.classList.toggle('account-avatar',signed);
   if(signed){
-   trigger.replaceChildren(initials(session.email)||document.createElement('span'));
+   const badge=document.createElement('span');
+   badge.textContent=initials(session.email);
+   badge.style.setProperty('--avatar-hue',avatarHue(session.email));
+   trigger.replaceChildren(badge);
    trigger.title=tr('account');
    trigger.setAttribute('aria-label',tr('account'));
   }else{
@@ -263,7 +272,8 @@
  dialog.addEventListener('close',()=>{
   $('accountEmail').value='';
   display();
-  trigger.focus({preventScroll:true});
+  const target=trigger.closest('#navMenu')?$('navTrigger'):trigger;
+  target.focus({preventScroll:true});
  });
  $('emailForm').onsubmit=e=>{
   e.preventDefault();

@@ -29,6 +29,7 @@ const assert = require('node:assert/strict');
     const state=()=>page.evaluate(()=>[JSON.stringify(s),$('text').value,history.length,$('dirtyMark').hidden]);
     const fit=()=>page.evaluate(()=>[document.documentElement,...document.querySelectorAll('header,dialog[open]')].every(e=>e.scrollWidth<=e.clientWidth+1));
     const account=el('accountOpen');
+    const avatarColor=button=>button.locator('span').evaluate(b=>getComputedStyle(b).backgroundColor);
     // Option-Tab includes buttons in macOS WebKit's keyboard navigation.
     const tab=back=>page.keyboard.press((engine==='webkit'&&process.platform==='darwin'?'Alt+':'')+(back?'Shift+Tab':'Tab'));
     async function checkAvatarFocus(keyboard){
@@ -51,6 +52,7 @@ const assert = require('node:assert/strict');
     }
     assert.equal(await account.innerText(),'Sign in');
     assert.equal(await account.getAttribute('aria-label'),null);
+    await click('examplesOpen');
     await page.locator('[data-sample="李白"]').click();
     await page.waitForFunction(()=>s.positions[0].char==='李');
     await el('text').fill('李白印');
@@ -94,6 +96,8 @@ const assert = require('node:assert/strict');
     assert.deepEqual(await state(),draft);
     await focused('accountOpen');
     assert.equal(await account.innerText(),'D');
+    const desktopColor=await avatarColor(account);
+    assert.notEqual(desktopColor,await el('exportOpen').evaluate(b=>getComputedStyle(b).backgroundColor));
     assert.equal(await page.getByRole('button',{name:'Account',exact:true}).count(),1);
     assert.equal(await account.getAttribute('aria-haspopup'),'dialog');
     assert.equal(await account.getAttribute('title'),'Account');
@@ -111,7 +115,7 @@ const assert = require('node:assert/strict');
     await click('accountClose');
     await checkAvatarFocus(false);
     await tab(true);
-    await focused('language');
+    await focused('exportOpen');
     await tab(false);
     await checkAvatarFocus(true);
     await account.click();
@@ -129,23 +133,32 @@ const assert = require('node:assert/strict');
     for(const width of [1240,800,799,375,320]){
       await page.setViewportSize({width,height:720});
       assert(await fit(),'Header overflow at '+width);
-      const {width:w,height:h}=await account.boundingBox();
-      assert(w>=44&&w===h);
-      assert.equal(await account.evaluate(b=>getComputedStyle(b).borderRadius),'50%');
+      if(width<960){
+        await account.waitFor({state:'hidden'});
+        assert(await el('saveQuick').isVisible());
+        await click('navTrigger');
+        const row=await account.evaluate(b=>b.getBoundingClientRect().toJSON());
+        assert(row.width>row.height && row.height>=44);
+        await page.keyboard.press('Escape');
+      }else{
+        const {width:w,height:h}=await account.boundingBox();
+        assert(w>=44&&w===h);
+        assert.equal(await account.evaluate(b=>getComputedStyle(b).borderRadius),'50%');
+      }
     }
     await click('navTrigger');
     await click('language');
+    await click('navTrigger');
     assert.equal(await account.innerText(),'D');
+    assert.equal(await avatarColor(account),desktopColor);
     assert.equal(await page.getByRole('button',{name:'帳戶',exact:true}).count(),1);
     await account.press('Enter');
     await focused('signOut');
     assert.equal(await el('accountAddress').innerText(),'demo@example.test');
     assert(await fit());
     await click('accountClose');
-    await checkAvatarFocus(false);
-    await tab(false);
-    await tab(true);
-    await checkAvatarFocus(true);
+    await focused('navTrigger');
+    await el('navTrigger').press('Enter');
     await account.press('Enter');
     await focused('signOut');
     const other=await context.newPage();
@@ -168,6 +181,7 @@ const assert = require('node:assert/strict');
     probe.setDefaultTimeout(5000);
     probe.on('pageerror',e=>errors.push(e.message));
     let identity;
+    const colors=new Set();
     await probe.route(origin+'/auth/session',route=>route.fulfill({
       json:{email:identity,csrf:'test-only',providers:{email:false,google:false}}
     }));
@@ -184,6 +198,7 @@ const assert = require('node:assert/strict');
       const badge=probe.getByRole('button',{name:'Account',exact:true});
       await badge.waitFor();
       assert.equal(await badge.textContent(),expected);
+      colors.add(await avatarColor(badge));
       assert(!((await badge.getAttribute('title'))||'').includes('@'));
       if(!expected){
         assert(await badge.locator('span').evaluate(b=>getComputedStyle(b,'::before').content!=='none'));
@@ -195,6 +210,10 @@ const assert = require('node:assert/strict');
         assert(await badge.evaluate(b=>document.activeElement===b&&getComputedStyle(b,'::after').borderBottomWidth==='4px'));
       }
     }
+    assert(colors.size>1,'Accounts should have a variety of avatar colors');
+    const beforeReload=await avatarColor(probe.locator('#accountOpen'));
+    await probe.reload();
+    assert.equal(await avatarColor(probe.locator('#accountOpen')),beforeReload);
     assert.deepEqual(errors,[]);
     console.log('Passed email, sign-out, draft/Undo, keyboard, EN and narrow Traditional Chinese');
   } finally {await browser.close()}

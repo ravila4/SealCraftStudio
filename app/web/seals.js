@@ -5,7 +5,7 @@ const savedSeals = (() => {
   sealSearch:'Title, names, inscription or description', sealShape:'Shape', allShapes:'All shapes',
   sealState:'Status', allSeals:'All seals', inProgress:'In progress', sealFinished:'Finished',
   sealSort:'Sort by', lastEdit:'Last edited', sealTitle:'Title', noSeals:'No matching seals',
-  clearSeals:'Clear filters', openStudio:'Open in Studio', saveMine:'Save to My Seals',
+  clearSeals:'Clear filters', openStudio:'Open in Studio', saveMine:'Save to My Seals', sealDetails:'Seal details',
   englishName:'English name', chineseName:'Chinese name', description:'Description', saveCopy:'Save as new',
   sealConflict:'Another edit was saved first. Save as new or reopen the latest version.',
   sealFailure:'Couldn’t complete this request. Check your session and try again.',
@@ -18,7 +18,7 @@ const savedSeals = (() => {
   sealSearch:'標題、名稱、印文或描述', sealShape:'印形', allShapes:'所有印形',
   sealState:'狀態', allSeals:'全部印章', inProgress:'製作中', sealFinished:'已完成',
   sealSort:'排序方式', lastEdit:'最近編輯', sealTitle:'標題', noSeals:'找不到符合的印章',
-  clearSeals:'清除篩選條件', openStudio:'在工作室開啟', saveMine:'儲存至我的印章',
+  clearSeals:'清除篩選條件', openStudio:'在工作室開啟', saveMine:'儲存至我的印章', sealDetails:'印章資料',
   englishName:'英文名稱', chineseName:'中文名稱', description:'描述', saveCopy:'另存新印章',
   sealConflict:'已有更新的版本。請另存新印章或重新開啟最新版本。',
   sealFailure:'無法完成要求。請確認登入狀態後再試一次。',sealSaved:'已儲存至我的印章。',
@@ -71,6 +71,7 @@ const savedSeals = (() => {
  function restore(row){
   if(current&&!row)clearAccountViews();
   current=row;
+  $('saveAsNew').hidden=$('editSeal').hidden=!row;
   retry=null;
  }
  function clearAccountDesign(){
@@ -103,6 +104,7 @@ const savedSeals = (() => {
  }
  function session(next){
   if(auth?.sealSession && auth.sealSession!==next.sealSession){
+   clearRedo();
    releaseCards();
    for(const dialog of [detail,editor,collection])dialog.close();
    setSaving(false);
@@ -121,10 +123,13 @@ const savedSeals = (() => {
     }
    }
   }
+  const signedIn=!!next.sealSession,changed=signedIn!==!!auth?.sealSession;
   auth=next;
-  $('mySeals').hidden=!next.sealSession;
-  $('saveQuick').dataset.t=next.sealSession?'saveMine':'saveDesignShort';
-  $('saveQuick').textContent=tr($('saveQuick').dataset.t);
+  if(changed){
+   $('newSealDialog').close();
+   $('mySeals').hidden=$('saveQuick').hidden=!signedIn;
+   arrangeHeader();
+  }
  }
  async function request(id='',body,key){
   const token=auth.sealSession;
@@ -147,9 +152,9 @@ const savedSeals = (() => {
   if(error.message==='UNSUPPORTED_NODE_EDITS')return designError(error);
   return tr(error.message==='sealConflict'?'sealConflict':'sealFailure');
  }
- function save(){
+ function save({copy=false,edit=false,startNew=false}={}){
+  if(!auth?.sealSession||saving)return;
   const feedback=$('saveQuickStatus');
-  if(!auth?.sealSession)return saveDesign(feedback);
   if(!C.appliedInscription(s,$('text').value)){
    feedback.hidden=false;
    feedback.textContent=tr('designDraft');
@@ -160,17 +165,27 @@ const savedSeals = (() => {
    if(current)field.value=current[field.name];
   }
   if(!current)form.elements.title.value=(s.whole?.source.title||S.inscriptionText(s)).slice(0,120);
-  $('sealCopy').hidden=!current;
+  const direct=current&&!copy&&!edit;
+  $('sealHeading').textContent=tr(copy?'saveCopy':edit?'sealDetails':'saveMine');
+  $('sealSubmit').textContent=tr(copy?'saveCopy':current?'save':'saveMine');
+  $('sealCopy').hidden=true;
   $('sealFeedback').textContent='';
+  form.onsubmit=event=>{
+   event.preventDefault();
+   submit(copy||event.submitter===$('sealCopy'),startNew);
+  };
+  editor.classList.toggle('quick-save',!!direct);
   editor.showModal();
-  form.elements.title.focus();
+  if(direct)submit(false,startNew);
+  else form.elements.title.focus();
  }
  editor.oncancel=event=>{if(saving)event.preventDefault()};
  $('sealCancel').onclick=()=>editor.close();
- form.onsubmit=async event=>{
-  event.preventDefault();
+ $('saveAsNew').onclick=()=>save({copy:true});
+ $('editSeal').onclick=()=>save({edit:true});
+ async function submit(copy,startNew){
   if(saving)return;
-  const previous=event.submitter===$('sealCopy')?null:current;
+  const previous=copy?null:current;
   const body=Object.fromEntries(new FormData(form));
   if(previous)body.revision=previous.revision;
   const submitted=s, baseline=JSON.stringify(s), draft=$('text').value;
@@ -196,12 +211,17 @@ const savedSeals = (() => {
    editor.close();
    $('saveQuickStatus').hidden=designIsDirty();
    $('saveQuickStatus').textContent=tr('sealSaved');
+   if(startNew&&!designIsDirty())startNewSeal();
   }catch(error){
-   if(token===auth.sealSession)$('sealFeedback').textContent=requestError(error);
+   if(token===auth.sealSession){
+    editor.classList.remove('quick-save');
+    $('sealFeedback').textContent=requestError(error);
+    $('sealCopy').hidden=!previous;
+   }
   }finally{
    if(token===auth.sealSession)setSaving(false);
   }
- };
+ }
  function element(tag,text,style){
   const node=document.createElement(tag);
   node.textContent=text;
