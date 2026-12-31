@@ -172,7 +172,12 @@ const savedSeals = (() => {
   $('sealFeedback').textContent='';
   form.onsubmit=event=>{
    event.preventDefault();
-   submit(copy||event.submitter===$('sealCopy'),startNew);
+   if(event.submitter===$('sealCopy')){
+    copy=true;
+    $('sealHeading').textContent=$('sealSubmit').textContent=tr('saveCopy');
+    $('sealCopy').hidden=true;
+   }
+   submit(copy,startNew);
   };
   editor.classList.toggle('quick-save',!!direct);
   editor.showModal();

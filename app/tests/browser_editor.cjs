@@ -124,6 +124,31 @@ test('redo replays one slider gesture and a replacement edit clears it', async t
   assert(await page.isDisabled('#redo'));
 });
 
+test('typing a replacement inscription after Undo disables Redo', async t => {
+  const page = await studio(t);
+  await page.tap('[data-polarity=white]');
+  await page.tap('#undo');
+  assert(await page.isEnabled('#redo'));
+  await page.fill('#text', '清風明月');
+  assert(await page.isDisabled('#redo'));
+});
+
+test('redoing a file open restores a clean design after a longer inscription', async t => {
+  const page = await studio(t);
+  const raw = await page.evaluate(() => DesignFile.encode(s,G));
+  await page.tap('#examplesOpen');
+  await page.tap('[data-sample="清風明月"]');
+  await page.waitForFunction(() => S.inscriptionText(s) === '清風明月');
+  await page.setInputFiles('#designInput', {name:'short.json',mimeType:'application/json',buffer:Buffer.from(raw)});
+  await page.tap('#designApply');
+  await page.waitForFunction(() => S.inscriptionText(s) === '王安' && !designIsDirty());
+  await page.tap('#undo');
+  assert.equal(await page.inputValue('#text'), '清風明月');
+  await page.tap('#redo');
+  assert.equal(await page.inputValue('#text'), '王安');
+  assert(await page.isHidden('#dirtyMark'));
+});
+
 test('redo across a new seal restores the correct draft and save baseline', async t => {
   const page = await studio(t);
   await page.fill('#text', '明月');
@@ -214,9 +239,9 @@ async function savedDesign(page) {
     window.posts=[];
     window.fetch=async (path, options) => {
       const body=JSON.parse(options.body);
-      posts.push({path,body});
+      posts.push({path,body,key:options.headers['Idempotency-Key']});
       return new Response(JSON.stringify({...body,id:body.revision?'abc':'copy',revision:(body.revision||0)+1}),
-        {status:window.conflict ? 409 : 200});
+        {status:window.saveStatus || 200});
     };
   });
   await page.tap('[data-polarity=white]');
@@ -244,11 +269,39 @@ test('phone Save updates the current seal in place and Save as new creates a sep
   assert.deepEqual(await page.evaluate(() => [posts[1].path, 'revision' in posts[1].body]), ['/seals/',false]);
 });
 
+test('a failed Save as new retries the same copy without updating the original', async t => {
+  const page = await studio(t);
+  await savedDesign(page);
+  await page.evaluate(() => {window.saveStatus=503});
+  await page.tap('#saveQuick');
+  await page.fill('[name=title]', 'Summer');
+  await page.tap('#sealCopy');
+  await page.waitForFunction(() => posts.length === 2 && !$('sealSubmit').disabled);
+  await page.evaluate(() => {window.saveStatus=200});
+  await page.tap('#sealSubmit');
+  await page.waitForFunction(() => posts.length === 3);
+  const posts = await page.evaluate(() => window.posts);
+  assert.deepEqual(posts.map(post => post.path), ['/seals/abc','/seals/','/seals/']);
+  assert(posts[1].key);
+  assert.equal(posts[2].key, posts[1].key);
+  assert.equal(posts[2].body.title, 'Summer');
+});
+
+test('adjusting stroke weight clears the account save confirmation', async t => {
+  const page = await studio(t);
+  await savedDesign(page);
+  await page.tap('#saveQuick');
+  await page.waitForSelector('#saveQuickStatus');
+  await page.locator('#global-weight').press('ArrowRight');
+  assert(await page.isVisible('#dirtyMark'));
+  assert(await page.isHidden('#saveQuickStatus'));
+});
+
 test('Save and start new waits for account success and preserves a conflicted design', async t => {
   const page = await studio(t);
   await savedDesign(page);
   await page.setViewportSize({width:320, height:568});
-  await page.evaluate(() => {window.conflict=true});
+  await page.evaluate(() => {window.saveStatus=409});
   await page.tap('#navTrigger');
   await page.tap('#newSeal');
   await page.tap('#newSave');
@@ -259,7 +312,7 @@ test('Save and start new waits for account success and preserves a conflicted de
     return $('sealFeedback').getBoundingClientRect().top>=box.top &&
       $('sealCopy').getBoundingClientRect().bottom<=box.bottom;
   }));
-  await page.evaluate(() => {window.conflict=false});
+  await page.evaluate(() => {window.saveStatus=200});
   await page.tap('#sealCopy');
   await page.waitForFunction(() => !savedSeals.current() && !designIsDirty());
   await page.tap('#undo');

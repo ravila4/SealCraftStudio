@@ -461,11 +461,15 @@ function clearRedo(){
  redoHistory.length=0;
  $('redo').disabled=true;
 }
+function markEdited(){
+ clearRedo();
+ $('saveQuickStatus').hidden=true;
+}
 function record(label){
  S.remember(s,history,label);
- clearRedo();
+ markEdited();
 }
-function action(label,fn){record(label);fn();statusNote='';$('saveQuickStatus').hidden=true;render(label==='inscription')}
+function action(label,fn){record(label);fn();statusNote='';render(label==='inscription')}
 
 function shapeIcon(shape){
  const poly=S.faceGeometry({...s,shape}).poly;
@@ -967,14 +971,16 @@ function restoreEdit(from,to){
  if(!entry||drag)return;
  loadSerial++;
  S.remember(s,to,entry.label);
- if(entry.baseline!==undefined)rememberDocument(to);
- if(s.whole||entry.state.whole){
+ const changingDocument=entry.baseline!==undefined;
+ if(changingDocument)rememberDocument(to);
+ // Position IDs are scoped to a document. Only edits within one seal share a counter.
+ if(changingDocument||s.whole||entry.state.whole){
   from.pop();
   s=C.clone(entry.state);
  }else S.undo(s,from);
  gesture=null;statusNote='';
  $('saveQuickStatus').hidden=true;
- if(entry.baseline!==undefined){
+ if(changingDocument){
   replaceSources(entry.sources);
   designBaseline=entry.baseline;
   savedSeals.restore(entry.seal);
@@ -1113,7 +1119,7 @@ function finishDrag(e,mouse=false,cancel=false){
  if(d.pointer!=null)try{if($('guide').hasPointerCapture?.(d.pointer))$('guide').releasePointerCapture(d.pointer)}catch{}
  if(d.changed){
   if(cancel)S.undo(s,history);
-  else clearRedo();
+  else markEdited();
  }
  render();restore('guide','path[data-pos="'+d.id+'"]');
 }
@@ -1449,7 +1455,7 @@ function updateDesignDirty(){
  else button.removeAttribute('aria-description');
 }
 $('text').addEventListener('input',()=>{
- $('saveQuickStatus').hidden=true;
+ markEdited();
  updateDesignDirty();
 });
 $('designOpen').onclick=()=>{
@@ -1478,7 +1484,7 @@ function startNewSeal(){
  s=C.create(G,'王安');s.next=Math.max(s.next,next);
  syncUnpinnedPositions(s);
  gesture=null;drag=null;pending=null;choices={};statusNote='';
- $('saveQuickStatus').hidden=true;$('newSealDialog').close();
+ $('newSealDialog').close();
  tab='face';
  if($('tools').hidden)setFullPreview(false);
  render(true);
@@ -1599,7 +1605,6 @@ function openDocument(trial,seal){
   rememberDocument();
   replaceSources(sources);
   savedSeals.restore(seal);
-  $('saveQuickStatus').hidden=true;
   loadSerial++;
   s=trial;gesture=null;drag=null;pending=null;choices={};statusNote='';
   $('individualInk').open=!s.whole&&C.polarity(s)==='mixed';
