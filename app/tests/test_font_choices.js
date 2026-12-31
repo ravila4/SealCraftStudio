@@ -31,3 +31,38 @@ const cnsDesign=C.create(G,'安');C.choose(cnsDesign,G,cnsForm.id);
 const reopened=D.decode(D.encode(cnsDesign,G));assert(D.neededBundledFonts(reopened).includes('cns'));
 assert.equal(D.restoreFont(reopened,cns,G).pending,0);
 assert.equal(C.artworkSVG(reopened,G,false,'Unicode notice'),C.artworkSVG(cnsDesign,G,false,'Unicode notice'));
+
+// Keep the upstream font and license pinned together.
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const kaiyuan=globalThis.SealCraftKaiyuanManifest;
+const fontBytes=fs.readFileSync(path.join(__dirname,'../assets',kaiyuan.filename));
+const digest=bytes=>crypto.createHash('sha256').update(bytes).digest('hex');
+assert.equal(fontBytes.length,kaiyuan.byteLength);
+assert.equal(digest(fontBytes),kaiyuan.sha256);
+assert.equal(digest(fs.readFileSync(path.join(__dirname,'../web',kaiyuan.licenseFilename))),kaiyuan.licenseSha256);
+assert.equal(F.bundledKeyForSha(kaiyuan.sha256),'kaiyuan');
+
+for(const [key,manifest,inscription,missing] of [
+ ['jingfeng',globalThis.SealCraftJingfengManifest,'中山王印','風'],
+ ['chongxi',globalThis.SealCraftChongxiManifest,'王安之印','风']
+]){
+ const bytes=bundledBytes('../web/'+key+'-payload');
+ assert.equal(bytes.length,manifest.byteLength);
+ assert.equal(digest(bytes),manifest.sha256);
+ assert.equal(digest(fs.readFileSync(path.join(__dirname,'../web',manifest.licenseFilename))),manifest.licenseSha256);
+ const font=F.load(bytes,{name:manifest.filename,size:bytes.length,sha256:manifest.sha256,bundledDefault:true});
+ assert.equal(font.bundledKey,key);
+ const glyphs=[];
+ const forms=Array.from(inscription,char=>F.fontChoices(font,char,glyphs)[0]);
+ assert(forms.every(form=>form?.provenance?.licenseNotice===manifest.licenseFilename));
+ assert(forms.every(form=>form.provenance.sourcePage===manifest.sourceUrl));
+ assert.equal(F.fontChoices(font,missing,glyphs).length,0);
+ const design=C.create(glyphs,inscription);
+ C.applyFont(design,{key},forms);
+ const reopened=D.decode(D.encode(design,glyphs));
+ assert(D.neededBundledFonts(reopened).includes(key));
+ assert.equal(D.restoreFont(reopened,font,glyphs).pending,0);
+ const svg=C.artworkSVG(design,glyphs,false,'Unicode notice');
+ assert(svg.includes(manifest.licenseFilename));
+ assert.equal(C.artworkSVG(reopened,glyphs,false,'Unicode notice'),svg);
+}

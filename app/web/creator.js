@@ -614,6 +614,12 @@ function artworkSVG(s,gs,_legacyPermission,notice=globalThis.SealUnicodeNotice){
  if(used.some(g=>g.provenance?.bundledKey==='sealie'))notices.push('Sealie Regular v1.4.0 (SIL OFL 1.1; see LICENSE-OFL-Sealie.txt; Copyright 2026 ieb and Sealie contributors; staged OFL header: Panorama Gothic Seal Draft).');
  if(used.some(g=>g.provenance?.file?.sha256==='e8501dc9747190936a222576c9b0b6f918ff335afa5696c3fda3acba1a9574e2'))notices.push('CNS Shuowen EBAS, original staged TrueType binary (CMEX / FontForge 2004; no embedded license notice; exact SHA-256 recorded).');
  if(used.some(g=>g.provenance?.licenseNotice==='LICENSE-AGPL-SealSans.txt'))notices.push('Seal Sans Regular v1, original CFF font, GNU AGPL v3.0; see LICENSE-AGPL-SealSans.txt.');
+ const kaiyuan=used.find(g=>g.provenance?.licenseNotice==='LICENSE-OFL-Kaiyuan.txt');
+ if(kaiyuan)notices.push(kaiyuan.provenance.sourceNotice+' (SIL OFL 1.1; see LICENSE-OFL-Kaiyuan.txt).');
+ const jingfeng=used.find(g=>g.provenance?.licenseNotice==='LICENSE-OFL-Jingfeng.txt');
+ if(jingfeng)notices.push(jingfeng.provenance.sourceNotice+' See LICENSE-OFL-Jingfeng.txt.');
+ const chongxi=used.find(g=>g.provenance?.licenseNotice==='LICENSE-CC-BY-ND-Chongxi.txt');
+ if(chongxi)notices.push(chongxi.provenance.sourceNotice+' See LICENSE-CC-BY-ND-Chongxi.txt.');
  if(used.some(g=>g.provenance?.licenseNotice==='LICENSE-OFL-LXGW-Seal.txt'))notices.push('LXGW Seal alpha (original OFL 1.1 font; see LICENSE-OFL-LXGW-Seal.txt for copyright and Reserved Font Names).');
  if(used.some(g=>g.provenance?.bundledKey==='wenkai'))notices.push('LXGW WenKai Regular v1.530 (SIL OFL 1.1; see OFL.txt).');
  if(used.some(g=>['local_truetype_outline','local_cff_outline'].includes(g.provenance?.originKind)&&!g.provenance?.bundledDefault))notices.push('User-selected local font outlines (rights not verified by SealCraft).');

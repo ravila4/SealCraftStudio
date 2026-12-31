@@ -2,6 +2,7 @@
    Bytes remain in memory; no installed-font fallback or silent meaning guesses. */
 (function(root,factory){
  const node=typeof module!=='undefined';
+ if(node)require('./font-manifest');
  const api=factory(node?require('./ttf-outline'):root.SealCraftTtfOutline,
   node?require('./seal-candidates'):root.SealCraftSealCandidates);
  if(node)module.exports=api;else root.FontRoute=api;
@@ -13,17 +14,15 @@
   sealie:'1c37cadc407130b9ae3ea9c6481bfcac58d57f417bf8e07c1dc8fe50e6c3e758',
   lxgwseal:'06100c9d0afd79612dc0cf7ef8ddef997cce4ec22bf7d93f7cf238ca08bac29e',
   cns:'e8501dc9747190936a222576c9b0b6f918ff335afa5696c3fda3acba1a9574e2',
-  sealsans:'f4bd309fd421b158da4a18295354a21efc12090b54c30601da705dd4db4c6d63'
+  sealsans:'f4bd309fd421b158da4a18295354a21efc12090b54c30601da705dd4db4c6d63',
+  kaiyuan:globalThis.SealCraftKaiyuanManifest.sha256,
+  jingfeng:globalThis.SealCraftJingfengManifest.sha256,
+  chongxi:globalThis.SealCraftChongxiManifest.sha256
  };
  let serial=0;
 
  function bundledKeyForSha(sha){
-  if(sha===BUNDLED_HASHES.wenkai)return 'wenkai';
-  if(sha===BUNDLED_HASHES.sealie)return 'sealie';
-  if(sha===BUNDLED_HASHES.lxgwseal)return 'lxgwseal';
-  if(sha===BUNDLED_HASHES.cns)return 'cns';
-  if(sha===BUNDLED_HASHES.sealsans)return 'sealsans';
-  return null;
+  return Object.keys(BUNDLED_HASHES).find(key=>BUNDLED_HASHES[key]===sha)||null;
  }
 
  function load(bytes,file={}){
@@ -122,10 +121,19 @@
    const isWenkai=loaded.bundledKey==='wenkai';
    const isLxgwSeal=loaded.file.sha256===BUNDLED_HASHES.lxgwseal;
    const isSealSans=loaded.file.sha256===BUNDLED_HASHES.sealsans;
+   const kaiyuan=globalThis.SealCraftKaiyuanManifest;
+   const isKaiyuan=loaded.file.sha256===kaiyuan.sha256;
+   const jingfeng=globalThis.SealCraftJingfengManifest;
+   const isJingfeng=loaded.file.sha256===jingfeng.sha256;
+   const chongxi=globalThis.SealCraftChongxiManifest;
+   const isChongxi=loaded.file.sha256===chongxi.sha256;
    const isCns=loaded.file.sha256==='e8501dc9747190936a222576c9b0b6f918ff335afa5696c3fda3acba1a9574e2';
    const scriptClaim=isSealie
     ?'Sealie v1.4.0 encoded Small Seal outline; Unicode 18.0.0 source-attributed kSEAL_MCJK correspondence (not an independently verified character judgment)'
     :isSealSans?'Seal Sans original CFF outline; Unicode Small Seal source-attributed mapping'
+    :isKaiyuan?'Kaiyuan Small Seal '+kaiyuan.version+'; traced from the 1873 Shuowen Jiezi; upstream review in progress'
+    :isJingfeng?'Jingfeng Zhongshan King Seal Script v'+jingfeng.version+'; exact modern-character cmap, inspired by Warring States bronze inscriptions'
+    :isChongxi?'Chongxi Small Seal v'+chongxi.version+'; exact modern-character cmap, based on Shuowen Jiezi and later forms'
     :isCns?'CNS Shuowen exact Unicode cmap; binary has no embedded license notice; correspondence not independently verified'
     :isLxgwSeal?(mode==='mapped'?'LXGW Seal alpha; Unicode SealSources mapped scalar':'LXGW Seal alpha; exact font cmap scalar')
     :mode==='modern'?'Exact modern scalar; '+(isWenkai||/wenkai|文楷/i.test(loaded.font.metadata.fullName||'')?'WenKai-family modern Kai, not seal conversion':'typeface style not inferred')
@@ -140,7 +148,10 @@
     ucdVersion:ucdConsulted?info.ucd.unicodeVersion:null,
     mappingScope:ucdConsulted?'Unicode 18.0.0 SealSources direct kSEAL_MCJK index (11,328 Small Seal entries / 11,230 distinct modern Han; not complete modern Han coverage)':null,
     bundledDefault:loaded.bundledDefault,bundledKey:loaded.bundledKey||null,
-    licenseNotice:isSealie?'LICENSE-OFL-Sealie.txt':isWenkai?'OFL.txt':isLxgwSeal?'LICENSE-OFL-LXGW-Seal.txt':isCns?'CNS EBAS, original staged binary; no embedded license notice':isSealSans?'LICENSE-AGPL-SealSans.txt':null,
+    licenseNotice:isSealie?'LICENSE-OFL-Sealie.txt':isWenkai?'OFL.txt':isLxgwSeal?'LICENSE-OFL-LXGW-Seal.txt':isCns?'CNS EBAS, original staged binary; no embedded license notice':isSealSans?'LICENSE-AGPL-SealSans.txt':isKaiyuan?kaiyuan.licenseFilename:isJingfeng?jingfeng.licenseFilename:isChongxi?chongxi.licenseFilename:null,
+    ...(isJingfeng?{sourcePage:jingfeng.sourceUrl,sourceNotice:'Jingfeng Zhongshan King Seal Script v'+jingfeng.version+'; copyright 2025 Jingfeng Liu (劉敬峰), SIL OFL 1.1.'}:{}),
+    ...(isChongxi?{sourcePage:chongxi.sourceUrl,sourceNotice:'Chong Xi Small Seal (崇羲篆體) v'+chongxi.version+'; © Academia Sinica 2022; 王心怡, 謝清俊, 莊德明, 季旭昇. CC BY-ND 3.0 TW or later (https://creativecommons.org/licenses/by-nd/3.0/tw/). Font modifications prohibited.'}:{}),
+    ...(isKaiyuan?{sourcePage:kaiyuan.sourceUrl,sourceNotice:'Kaiyuan Small Seal '+kaiyuan.version+' (upstream commit '+kaiyuan.sourceCommit+'); historical glyph review in progress.'}:{}),
     ...(isCns?{sourcePage:'https://www.cns11643.gov.tw/downloadList.jsp?ID=2&ID2=20&la=0',sourceNotice:'Original staged CNS EBAS Version 001.000 (CMEX / FontForge 2004); no embedded license notice.'}:{}),
     rightsCleared:false,historicalAttestation:false
    };

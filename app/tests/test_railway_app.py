@@ -605,3 +605,30 @@ with patch('accounts.views.EmailChallenge.send') as send:
         check=True,
         timeout=15,
     )
+
+
+def test_kaiyuan_outline_request_returns_pinned_font(application):
+    import json
+
+    response = request(
+        application,
+        "/api/cff-outline",
+        QUERY_STRING="font=kaiyuan&scalars=249960,249965,29579",
+    )
+    assert response["status"] == 200
+    decoded = json.loads(response["body"])
+    assert decoded["file"] == {
+        "sha256": "5181ce70e7b833b7ba62867dbd15765d1443c13ee4e98d0b3eadb144b33fcae9",
+        "size": 20199636,
+    }
+    assert set(decoded["outlines"]) == {"249960", "249965"}
+    assert decoded["outlines"]["249960"]["glyphId"] != decoded["outlines"]["249965"]["glyphId"]
+
+
+def test_unknown_bundled_outline_font_is_rejected(application):
+    response = request(
+        application,
+        "/api/cff-outline",
+        QUERY_STRING="font=unknown&scalars=249960",
+    )
+    assert response["status"] == 404

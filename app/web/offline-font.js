@@ -144,7 +144,9 @@
     const fonts = {
       wenkai: [globalThis.SealCraftFontManifest, "./font-payload.js"],
       lxgwseal: [globalThis.SealCraftLxgwSealManifest, "./lxgw-seal-payload.js"],
-      cns: [globalThis.SealCraftCnsManifest, "./cns-payload.js"]
+      cns: [globalThis.SealCraftCnsManifest, "./cns-payload.js"],
+      jingfeng: [globalThis.SealCraftJingfengManifest, "./jingfeng-payload.js"],
+      chongxi: [globalThis.SealCraftChongxiManifest, "./chongxi-payload.js"]
     };
     const bundle = fonts[key];
     if (!bundle) throw new Error("USE_SEALIE_SHARDS");

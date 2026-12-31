@@ -17,6 +17,17 @@ WEB = Path(__file__).resolve().parent / "web"
 
 BROWSER_PAYLOADS = {"source-forms-pilot.js", "legacy-source-record.js"}
 
+CFF_FONTS = {
+    "sealsans": (
+        "SealSans-Regular_v1.otf",
+        "f4bd309fd421b158da4a18295354a21efc12090b54c30601da705dd4db4c6d63",
+    ),
+    "kaiyuan": (
+        "KaiyuanSmallSeal-Regular.otf",
+        "5181ce70e7b833b7ba62867dbd15765d1443c13ee4e98d0b3eadb144b33fcae9",
+    ),
+}
+
 
 def browser_payload(name):
     if name not in BROWSER_PAYLOADS:
@@ -70,8 +81,12 @@ class Studio:
             elif url.path == "/api/whole":
                 self.json(library.select_whole(arg("key")))
             elif url.path == "/api/cff-outline":
-                raw=(WEB.parent/"assets/SealSans-Regular_v1.otf").read_bytes()
-                if hashlib.sha256(raw).hexdigest()!="f4bd309fd421b158da4a18295354a21efc12090b54c30601da705dd4db4c6d63":
+                font = CFF_FONTS.get(arg("font", "sealsans"))
+                if font is None:
+                    raise ValueError("Unknown bundled font")
+                filename, expected_sha = font
+                raw = (WEB.parent / "assets" / filename).read_bytes()
+                if hashlib.sha256(raw).hexdigest() != expected_sha:
                     raise ValueError("Local font changed")
                 self.json(cff_outline.extract(raw,[int(n) for n in arg("scalars").split(",")]))
             elif url.path == "/api/source-work":

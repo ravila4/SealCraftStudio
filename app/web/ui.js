@@ -264,7 +264,20 @@ if(globalThis.SealCraftSourceFormsPilot!==undefined){
 G.push(...bundledSources);
 const starterMaps=F.hydrateStarter(globalThis.SealCraftStarterOutlines,G);
 const sealieResolved=new Map(starterMaps.sealie);
-let fullWenkai=null,loadingWenkai=null,fullLxgwSeal=null,loadingLxgwSeal=null,fullCns=null,loadingCns=null,fullSealSans=null,loadingSealSans=null;
+let fullWenkai=null,loadingWenkai=null;
+const bundledTtfManifests={
+ lxgwseal:globalThis.SealCraftLxgwSealManifest,
+ cns:globalThis.SealCraftCnsManifest,
+ jingfeng:globalThis.SealCraftJingfengManifest,
+ chongxi:globalThis.SealCraftChongxiManifest
+};
+const bundledTtfFonts=new Map(),loadingBundledTtf=new Map();
+const kaiyuanManifest=globalThis.SealCraftKaiyuanManifest;
+const bundledCffFiles={
+ sealsans:{name:'SealSans-Regular_v1.otf',size:5793816,sha256:F.BUNDLED_HASHES.sealsans,bundledDefault:true},
+ kaiyuan:{name:kaiyuanManifest.filename,size:kaiyuanManifest.byteLength,sha256:kaiyuanManifest.sha256,bundledDefault:true}
+};
+const bundledCffFonts=new Map(),loadingBundledCff=new Map();
 let userFont=null,fontLoadSerial=0;
 const localFonts=new Map();
 
@@ -313,29 +326,19 @@ async function ensureWenkai(){
  finally{loadingWenkai=null;setLoadStatus('')}
 }
 
-async function ensureLxgwSeal(){
- if(fullLxgwSeal)return fullLxgwSeal;
- if(loadingLxgwSeal)return loadingLxgwSeal;
- loadingLxgwSeal=(async()=>{
-  const m=globalThis.SealCraftLxgwSealManifest;
-  const bytes=await SealCraftOfflineFont.loadBundled('lxgwseal');
+async function ensureBundledTtf(key){
+ if(bundledTtfFonts.has(key))return bundledTtfFonts.get(key);
+ if(loadingBundledTtf.has(key))return loadingBundledTtf.get(key);
+ const job=(async()=>{
+  const m=bundledTtfManifests[key];
+  const bytes=await SealCraftOfflineFont.loadBundled(key);
   const loaded=F.load(bytes,{name:m.filename,size:m.byteLength,sha256:m.sha256,bundledDefault:true});
   if(!loaded.ok)throw Error(loaded.code);
-  fullLxgwSeal=loaded;return loaded;
+  bundledTtfFonts.set(key,loaded);
+  return loaded;
  })();
- try{return await loadingLxgwSeal}finally{loadingLxgwSeal=null}
-}
-async function ensureCns(){
- if(fullCns)return fullCns;
- if(loadingCns)return loadingCns;
- loadingCns=(async()=>{
-  const m=globalThis.SealCraftCnsManifest;
-  const bytes=await SealCraftOfflineFont.loadBundled('cns');
-  const loaded=F.load(bytes,{name:m.filename,size:m.byteLength,sha256:m.sha256,bundledDefault:true});
-  if(!loaded.ok)throw Error(loaded.code);
-  fullCns=loaded;return loaded;
- })();
- try{return await loadingCns}finally{loadingCns=null}
+ loadingBundledTtf.set(key,job);
+ try{return await job}finally{loadingBundledTtf.delete(key)}
 }
 function cffScalars(chars,extra=[]){
  const cps=new Set(extra);
@@ -346,26 +349,32 @@ function cffScalars(chars,extra=[]){
  }
  return [...cps];
 }
-async function requestCff(cps,bytes=null){
+async function requestCff(cps,bytes=null,key=null){
  if(location.protocol==='file:')throw Error('CFF_EXTRACTOR_UNAVAILABLE');
- const url='/api/cff-outline?'+new URLSearchParams({scalars:cps.join(',')});
+ const params=new URLSearchParams({scalars:cps.join(',')});
+ if(key)params.set('font',key);
+ const url='/api/cff-outline?'+params;
  const response=await fetch(url,bytes?{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:bytes}:undefined);
  if(!response.ok)throw Error('CFF_EXTRACTOR_UNAVAILABLE');
  return response.json();
 }
-async function ensureSealSans(chars,extra=[]){
- if(loadingSealSans)await loadingSealSans;
- const needed=cffScalars(chars,extra).filter(cp=>!fullSealSans?.cffRequested.has(cp));
- if(!needed.length)return fullSealSans;
- loadingSealSans=(async()=>{
+async function ensureBundledCff(key,chars,extra=[]){
+ while(loadingBundledCff.has(key))await loadingBundledCff.get(key);
+ let loaded=bundledCffFonts.get(key);
+ const needed=cffScalars(chars,extra).filter(cp=>!loaded?.cffRequested.has(cp));
+ if(!needed.length)return loaded;
+ const job=(async()=>{
   for(let i=0;i<needed.length;i+=128){
-   const batch=needed.slice(i,i+128),reply=await requestCff(batch);
-   if(!fullSealSans)fullSealSans=F.loadCff(reply,{name:'SealSans-Regular_v1.otf',size:5793816,sha256:F.BUNDLED_HASHES.sealsans,bundledDefault:true},batch);
-   else F.mergeCff(fullSealSans,reply,batch);
+   const batch=needed.slice(i,i+128),reply=await requestCff(batch,null,key);
+   if(!loaded){
+    loaded=F.loadCff(reply,bundledCffFiles[key],batch);
+    bundledCffFonts.set(key,loaded);
+   }else F.mergeCff(loaded,reply,batch);
   }
-  return fullSealSans;
+  return loaded;
  })();
- try{return await loadingSealSans}finally{loadingSealSans=null}
+ loadingBundledCff.set(key,job);
+ try{return await job}finally{loadingBundledCff.delete(key)}
 }
 async function prepareCustomCff(loaded,chars,extra=[]){
  if(!loaded?.cffBytes)return;
@@ -414,26 +423,25 @@ async function prepareCharsForStyle(style,chars){
  }
 }
 
-const builtinFamilies=['sealie','wenkai','lxgwseal','cns','sealsans'];
+const builtinFamilies=['sealie','wenkai','lxgwseal','cns','sealsans','kaiyuan','jingfeng','chongxi'];
 function fontRef(target=s){return target.fontChoice||(builtinFamilies.includes(target.style)?{key:target.style}:null)}
 function familyName(ref){
- return ({sealie:'Sealie',wenkai:'LXGW WenKai',lxgwseal:'LXGW Seal',cns:lang==='zh'?'全字庫說文解字':'CNS Shuowen',sealsans:'Seal Sans'})[ref?.key]||ref?.file?.name||tr('localLook');
+ return ({sealie:'Sealie',wenkai:'LXGW WenKai',lxgwseal:'LXGW Seal',cns:lang==='zh'?'全字庫說文解字':'CNS Shuowen',sealsans:'Seal Sans',kaiyuan:lang==='zh'?'開元小篆':'Kaiyuan Small Seal',jingfeng:lang==='zh'?'敬峰中山王篆':'Jingfeng Zhongshan',chongxi:lang==='zh'?'崇羲篆體':'Chongxi Small Seal'})[ref?.key]||ref?.file?.name||tr('localLook');
 }
 function familyId(ref){return ref.key==='local'?'local:'+ref.file.sha256:ref.key}
 function availableFamilies(){return [...builtinFamilies.map(key=>({key})),...Array.from(localFonts.values(),f=>({key:'local',file:{name:f.file.name,size:f.file.size,sha256:f.file.sha256}}))]}
 function familyOptions(ref,char){
  if(!ref)return [];
  if(ref.key==='sealie')return getSealieAlternatives(char).map(a=>a.glyph);
- const loaded=({wenkai:fullWenkai,lxgwseal:fullLxgwSeal,cns:fullCns,sealsans:fullSealSans})[ref.key]||localFonts.get(ref.file?.sha256);
+ const loaded=(ref.key==='wenkai'?fullWenkai:null)||bundledTtfFonts.get(ref.key)||bundledCffFonts.get(ref.key)||localFonts.get(ref.file?.sha256);
  if(ref.key==='wenkai'){const starter=C.styleGlyph(G,char,'wenkai');if(starter)return [starter]}
  return loaded?.ok?F.fontChoices(loaded,char,G):[];
 }
 async function prepareFont(ref,chars){
  if(!ref)return;
  if(ref.key==='sealie'||ref.key==='wenkai')return prepareCharsForStyle(ref.key,chars);
- if(ref.key==='lxgwseal')return ensureLxgwSeal();
- if(ref.key==='cns')return ensureCns();
- if(ref.key==='sealsans')return ensureSealSans(chars);
+ if(Object.hasOwn(bundledTtfManifests,ref.key))return ensureBundledTtf(ref.key);
+ if(Object.hasOwn(bundledCffFiles,ref.key))return ensureBundledCff(ref.key,chars);
  if(ref.key==='local')return prepareCustomCff(localFonts.get(ref.file.sha256),chars);
 }
 function resolvePositionGlyph(q,target=s){
@@ -492,6 +500,7 @@ function glyphSourceName(x){
  if(x.provenance?.bundledKey==='sealie')return 'Sealie';
  if(x.provenance?.file?.sha256==='e8501dc9747190936a222576c9b0b6f918ff335afa5696c3fda3acba1a9574e2')return lang==='zh'?'全字庫說文解字':'CNS Shuowen';
  if(x.provenance?.bundledKey==='lxgwseal')return lang==='zh'?'霞鶩篆書':'LXGW Seal';
+ if(['kaiyuan','jingfeng','chongxi'].includes(x.provenance?.bundledKey))return familyName({key:x.provenance.bundledKey});
  if(x.provenance?.bundledKey==='wenkai')return lang==='zh'?'霞鶩文楷':'LXGW WenKai';
  return x.provenance?.fullName||x.provenance?.file?.name||tr('localLook');
 }
@@ -1320,6 +1329,7 @@ function glyphEvidence(q,x){
   ['Font SHA-256',v.file.sha256],
   ['Notice',v.licenseNotice||'User-selected local font (rights not verified by SealCraft)']
  ];
+ if(v.sourceNotice&&v.sourcePage)rows.push(['Source',v.sourceNotice]);
  if(m){
   rows.push(['Unicode 18 SealSources',`${m.sealHex} ↔ ${m.mcjkHex} (source-attributed UCD entry)`]);
   for(const k of ['kSEAL_THXSrc','kSEAL_CCZSrc','kSEAL_QJZSrc','kSEAL_DYCSrc','kSEAL_Rad'])if(m.sources?.[k])rows.push([k,m.sources[k]]);
@@ -1349,6 +1359,7 @@ if(location.protocol==='file:'){
  $('aboutDialog').querySelector('.license-links').prepend(item);
 }
 $('aboutOpen').onclick=()=>{
+ $('aboutKaiyuanVersion').textContent='v'+kaiyuanManifest.version+' · '+kaiyuanManifest.sourceCommit.slice(0,8)+' · '+(lang==='zh'?'字形審核中':'Glyph review in progress');
  $('aboutDialog').showModal();$('aboutClose').focus();
 };
 $('aboutClose').onclick=()=>$('aboutDialog').close();
@@ -1577,13 +1588,19 @@ async function prepareDesign(trial,registry){
    }
   }
   if(neededFonts.includes('lxgwseal')){
-   const f=await ensureLxgwSeal();DesignFile.restoreFont(trial,f,registry);
+   const f=await ensureBundledTtf('lxgwseal');DesignFile.restoreFont(trial,f,registry);
   }
-  if(neededFonts.includes('sealsans')){
-   try{const f=await ensureSealSans(trial.positions.map(q=>q.char),trial.positions.filter(q=>q.pendingFont?.bundledKey==='sealsans').map(q=>q.pendingFont.scalar));DesignFile.restoreFont(trial,f,registry)}catch{}
+  for(const key of Object.keys(bundledCffFiles)){
+   if(!neededFonts.includes(key))continue;
+   try{
+    const extra=trial.positions.filter(q=>q.pendingFont?.bundledKey===key).map(q=>q.pendingFont.scalar);
+    const f=await ensureBundledCff(key,trial.positions.map(q=>q.char),extra);
+    DesignFile.restoreFont(trial,f,registry);
+   }catch{}
   }
-  if(neededFonts.includes('cns')){
-   try{const f=await ensureCns();DesignFile.restoreFont(trial,f,registry)}catch{}
+  for(const key of ['cns','jingfeng','chongxi']){
+   if(!neededFonts.includes(key))continue;
+   try{const f=await ensureBundledTtf(key);DesignFile.restoreFont(trial,f,registry)}catch{}
   }
 }
 function restoreSources(trial,registry){
