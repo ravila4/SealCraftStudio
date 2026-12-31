@@ -143,13 +143,15 @@ function setCustomOutline(s,points){
 function setLayout(s,layout){if(!S.availableModes(s).includes(layout))throw Error('layout');s.layout=layout;s.layoutPrefs[s.shape+':'+s.positions.length]=layout;return s}
 function customLocalWorkflow(s,gs){return s.style==='local'&&s.positions.some(p=>p.pendingFont||gs.some(g=>g.id===p.glyph&&g.localOutline&&!g.provenance?.bundledDefault))}
 
-function setText(s,plan,map,gs){
+function setText(s,plan,map,gs,replaceTemplate=false){
  const old=new Set(s.positions.map(p=>p.id)),n=s.positions.length,customLocal=customLocalWorkflow(s,gs);
  const defaultPol=polarity(s)==='white'?'white':'red';
+ const slots=s.positions;
+ if(replaceTemplate)s.positions=[];
  S.applyInscription(s,plan,map);
- for(const p of s.positions){
+ for(const [i,p] of s.positions.entries()){
   if(!old.has(p.id)){
-   p.scale=.94;p.polarity=defaultPol;
+   p.scale=.94;p.polarity=replaceTemplate&&slots[i]?slots[i].polarity:defaultPol;
    assign(p,s.fontChoice?null:customLocal?null:styleGlyph(gs,p.char,s.style),!!s.fontChoice||!customLocal);
   }
  }

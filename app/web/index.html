@@ -136,6 +136,7 @@
      <option value="125">125%</option>
     </select><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>
    </label>
+   <span id="activeSeal" data-t="newSeal" hidden></span>
    <button id="moveCharacters" type="button" aria-pressed="false" aria-controls="guide"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3"/></svg><span>Move</span></button>
    <button id="expand" type="button" aria-pressed="false" aria-controls="tools"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg><span class="sr-only" data-t="fullPreview">Full preview</span></button>
   </div>
@@ -456,11 +457,15 @@
  <div class="dialog-head"><h2 id="sealDetailTitle"></h2><button id="sealBack" class="quiet" data-t="done"></button></div>
  <div id="sealPicture"></div><p id="sealNames"></p><p id="sealNotes"></p><p id="sealInfo"></p><p id="sealDimensions"></p>
  <p id="sealError" role="status"></p>
- <button id="sealOpen" class="primary" data-t="openStudio"></button>
+ <div class="button-row">
+  <button id="sealOpen" class="primary" data-t="openStudio"></button>
+  <button id="sealTemplate" data-t="useTemplate"></button>
+ </div>
 </dialog>
 <dialog id="sealSave" aria-labelledby="sealHeading">
  <div class="dialog-head"><h2 id="sealHeading" data-t="saveMine"></h2><button id="sealCancel" class="quiet" data-t="cancel"></button></div>
  <form id="sealEdit">
+  <p id="overwriteWarning" data-t="overwriteWarning" hidden></p>
   <div class="seal-fields">
    <label class="field"><span data-t="sealTitle"></span><input name="title" maxlength="120" required></label>
    <label class="field"><span data-t="englishName"></span><input name="englishName" maxlength="120"></label>
@@ -469,7 +474,11 @@
    <label class="field"><span data-t="sealState"></span><select name="status"><option value="draft" data-t="inProgress"></option><option value="finished" data-t="sealFinished"></option></select></label>
   </div>
   <p id="sealFeedback" role="status"></p>
-  <div class="button-row"><button id="sealSubmit" class="primary" data-t="saveMine"></button><button id="sealCopy" data-t="saveCopy"></button></div>
+  <div class="button-row">
+   <button id="chooseCopy" type="button" data-t="saveCopy" hidden></button>
+   <button id="sealSubmit" class="primary" data-t="saveMine"></button>
+   <button id="sealCopy" data-t="saveCopy"></button>
+  </div>
  </form>
 </dialog>
 <input type="file" id="designInput" accept=".json,application/json" hidden>

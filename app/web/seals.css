@@ -28,9 +28,12 @@
 #sealEdit .field{margin-top:10px}
 #sealEdit .field:first-child{margin-top:0}
 #sealEdit #sealFeedback:not(:empty){margin-top:8px}
-#sealSave.quick-save{width:auto}
-#sealSave.quick-save .dialog-head,#sealSave.quick-save .seal-fields,#sealSave.quick-save .button-row{display:none}
-#sealSave.quick-save #sealFeedback{color:var(--ink);margin:0}
+#activeSeal{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:500;padding-inline:6px}
+#sealSave.confirm-save .seal-fields{display:none}
+#sealSave.confirm-save{width:min(440px,var(--dialog-width))}
+#overwriteWarning{font-size:14px;margin-bottom:10px}
+#sealSave .button-row{justify-content:flex-end}
+#sealCancel{flex:none}
 @media(max-width:520px){
  #sealSave{padding:14px}
  #sealEdit input,#sealEdit textarea,#sealEdit select{font-size:16px}
