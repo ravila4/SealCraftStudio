@@ -165,6 +165,7 @@ ACCOUNT_RATE_LIMITS = {
     "session_bootstrap": "90/m/key,12/m/ip",
     "request_login_code": "20/m/ip,3/m/key",
     "google_login": "20/m/ip",
+    "share_seal": "15/h/ip,10/h/user,5/h/key",
 }
 ACCOUNT_EMAIL_NOTIFICATIONS = False
 SOCIALACCOUNT_EMAIL_AUTHENTICATION = SOCIALACCOUNT_EMAIL_AUTHENTICATION_AUTO_CONNECT = (

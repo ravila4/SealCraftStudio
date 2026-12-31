@@ -52,7 +52,10 @@ def complete_login(request, user):
     previous = browser["active"]
     if previous:
         Session.objects.filter(pk=previous["key"]).delete()
+    from seals.models import collect_gifts
+
     login(request, user)
+    collect_gifts(user)
     name = settings.AUTH_COOKIE_PREFIX + uuid4().hex
     browser["active"] = {"name": name, "key": request.session.session_key}
     browser.save()
