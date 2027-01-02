@@ -25,11 +25,13 @@
 <script defer src="starter-outlines.js"></script>
 <script defer src="offline-font.js"></script>
 <script defer src="source-forms.js"></script>
+<script defer src="seal-import.js"></script>
 <script defer src="legacy-source-record.js"></script>
 <script defer src="legacy-source.js"></script>
 <script defer src="design-file.js"></script>
 <script defer src="source-forms-pilot.js"></script>
 <script defer src="ui.js"></script>
+<script defer src="seal-import-ui.js"></script>
 <script defer src="form-order.js"></script>
 <script defer src="library-ui.js"></script>
 <link rel="stylesheet" href="seals.css">
@@ -48,6 +50,7 @@
    <button id="newSeal" type="button" data-t="newSeal">New seal</button>
    <div id="designActions">
     <hr>
+    <button id="sealImportOpen" type="button" data-t="importSeal">Import seal</button>
     <button id="designOpen" type="button" data-t="designOpen">Open design file…</button>
     <button id="designSave" type="button" data-t="designSave">Download design file</button>
     <button id="saveAsNew" type="button" data-t="saveAsNew" hidden>Save as new…</button>
@@ -247,6 +250,10 @@
    <div id="positions" class="positions" aria-label="Reading sequence"></div>
    <p id="selected" class="selection-label" role="status"></p>
 
+   <section id="customFormBlock" hidden>
+    <h3 data-t="customForms">Custom forms</h3>
+    <div id="customForms" class="choice-grid alt-grid"></div>
+   </section>
    <details class="placement-card" id="localTransforms">
     <summary data-t="placement">Placement &amp; weight</summary>
     <p class="hint" data-t="editHint">Drag on the seal, or use arrow keys and sliders. Only this occurrence moves.</p>
@@ -393,6 +400,50 @@
   <button id="newSave" type="button" class="primary">Download and start new</button>
   <button id="newDiscard" type="button" class="quiet" data-t="discardAndNew">Discard and start new</button>
   <button id="newCancel" type="button" class="quiet" data-t="cancel">Cancel</button>
+ </div>
+</dialog>
+<dialog id="sealImportDialog" aria-labelledby="sealImportTitle">
+ <div class="dialog-head">
+  <h2 id="sealImportTitle" data-t="importSeal">Import seal</h2>
+  <button id="sealImportClose" class="quiet" type="button" aria-label="Close">×</button>
+ </div>
+ <label class="field"><span data-t="sealImage">PNG or SVG</span><input id="sealFile" type="file" accept=".png,.svg,image/png,image/svg+xml"></label>
+ <div id="sealSheet" hidden>
+  <p class="hint" data-t="pickSeal">Choose one seal from the image.</p>
+  <div id="sealCandidates"></div>
+ </div>
+ <div id="sealReview" hidden>
+  <div class="outline-comparison">
+   <div><h3 data-t="customOriginal">Original</h3><canvas id="sealOriginal"></canvas></div>
+   <div><h3 data-t="sealVector">Editable seal</h3><div id="sealVector"></div></div>
+  </div>
+  <button id="sealImportBack" class="quiet" type="button" data-t="anotherSeal" hidden>Choose a different seal</button>
+  <h3 data-t="assignForms">Assign one character to each form</h3>
+  <div id="sealLabels"></div>
+  <div class="seal-options">
+   <label><input type="checkbox" id="sealBorder"><span data-t="border">Border</span></label>
+   <label><input type="checkbox" id="sealDividerX"><span data-t="dividerX">Vertical divider</span></label>
+   <label><input type="checkbox" id="sealDividerY"><span data-t="dividerY">Horizontal divider</span></label>
+  </div>
+  <details id="sealAdjust">
+   <summary data-t="adjustRegions">Adjust character regions</summary>
+   <label class="field"><span data-t="layout">Layout</span>
+    <select id="sealImportGrid">
+     <option value="single" data-t="oneForm">One character</option>
+     <option value="side" data-t="twoColumns">Two columns</option>
+     <option value="stack" data-t="twoRows">Two rows</option>
+     <option value="quarter" data-t="fourForms">Two rows and two columns</option>
+    </select>
+   </label>
+   <label class="field"><span data-t="splitX">Column split</span><input id="sealSplitX" type="range" min="32" max="68"></label>
+   <label class="field"><span data-t="splitY">Row split</span><input id="sealSplitY" type="range" min="32" max="68"></label>
+  </details>
+  <p class="hint" data-t="sealReuse">You can reuse these forms in Characters during this session. Saving the design includes the forms it uses.</p>
+ </div>
+ <p id="sealStatus" class="hint" role="status"></p>
+ <div class="dialog-actions">
+  <button id="sealFormsOnly" type="button" data-t="formsOnly" disabled>Add forms only</button>
+  <button id="sealApply" type="button" class="primary" data-t="importSeal" disabled>Import seal</button>
  </div>
 </dialog>
 <dialog id="customDialog" aria-labelledby="customTitle">

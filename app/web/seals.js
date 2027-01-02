@@ -93,7 +93,7 @@ const savedSeals = (() => {
   for(const id of ['sourceBody','exportBody','designPreview','wholeTitle','matchCards',
                    'matchChoices','matchRemoved','guide','orderPreview','orderNote','layouts',
                    'borders','polarities','occurrenceInk','stylePresets','fontFamilies',
-                   'altForms','positions','selected','positionControls'])$(id).replaceChildren();
+                   'altForms','customForms','positions','selected','positionControls'])$(id).replaceChildren();
   $('libraryReading').value='';
   $('designInput').value='';
  }
@@ -163,6 +163,11 @@ const savedSeals = (() => {
      $('undo').disabled=!history.length;
     }
    }
+   // Keep only the custom paths needed by the surviving local document and its undo history.
+   const retained=new Set([s,...history.map(entry=>entry.state)].flatMap(doc=>doc.positions.map(pos=>pos.glyph)));
+   for(let i=G.length-1;i>=0;i--)if(G[i].customRecord&&!retained.has(G[i].id))G.splice(i,1);
+   $('customForms').replaceChildren();
+   if(!s.whole&&tab==='advanced')renderCustomForms(p());
   }
   const signedIn=!!next.sealSession,changed=signedIn!==!!auth?.sealSession;
   auth=next;

@@ -74,7 +74,7 @@ function assign(p,g,auto=true){
  if(g&&g.character!==p.char)p.resolved=g.character;
  else delete p.resolved;
  p.glyph=g?.id||null;p.variant='balanced';p.nodes=null;p.variantNodes={};
- p.autoForm=auto;p.fontStatus=null;p.fontFailure=null;delete p.pendingFont;delete p.sourceForm;delete p.legacyRef;
+ p.autoForm=auto;p.fontStatus=null;p.fontFailure=null;delete p.pendingFont;delete p.sourceForm;delete p.customForm;delete p.legacyRef;
 }
 function pinned(p){return !!p.pendingFont||!!p.sourceForm||!!p.legacyRef||p.autoForm===false}
 function editedOccurrence(p){return !!p.weightOffset||hasStretch(p)||pinned(p)||p.sealieCp!=null||p.scale!==.94||p.rotation!==0||p.dx!==0||p.dy!==0||p.lobeFill!=null||p.polarity!=='red'}
@@ -351,7 +351,7 @@ function fontPlacement(s,r,g,border,face){
  const weight=Math.max(0,weightFor(s,p));
  const margin=border.clearance+weight/2+.45;
  const innerMargin=Math.max(.55,s.gap/2)+weight/2;
- const points=fontPoints(o);
+ const points=o.svg.stroke?null:fontPoints(o);
  let fallback=null;
  if(points?.length>=3&&['embrace','flow'].includes(s.layout)){
   const placement=contourPlacement(s,r,g,border,face,points,margin,innerMargin);
@@ -541,6 +541,9 @@ const dots=(seed,bbox,amount,limit=48)=>{
  return parts.join('');
 };
 
+function weightStroke(width,color){
+ return width>0?' stroke="'+color+'" stroke-width="'+fmt(width)+'" stroke-linejoin="round"':'';
+}
 function layered(s,gs,prefix='seal',options={}){
  if(s.whole){
   const w=s.whole;
@@ -556,9 +559,26 @@ function layered(s,gs,prefix='seal',options={}){
   const p=r.position,neg=p.polarity==='white',id=prefix+'-'+p.id,glyph=r.glyph,placed=r.placement;
   const f=placed.fontFit,color=neg?'black':ink,sx=f?.stretch??1,fillRule=glyph?.localOutline?.svg?.fillRule==='evenodd'?'evenodd':'nonzero';
   const label=(r.index+1)+' '+p.char,w=weightFor(s,p);
-  const pathAttr=' id="'+id+'-glyph" inkscape:label="'+esc('Move '+label+' ('+(neg?'intaglio':'relief')+')')+'" pointer-events="all"'+(w<0?'':' fill="'+color+'"');
-  let mark=placed.legacyLoops?'<path'+pathAttr+' d="'+S.loopsPath(placed.legacyLoops)+'" fill-rule="evenodd"'+(w>0?' stroke="'+color+'" stroke-width="'+fmt(w)+'" stroke-linejoin="round"':'')+'/>':placed.contourPath?'<path'+pathAttr+' data-contour-transform="true" transform="translate('+fmt(f.x)+' '+fmt(f.y)+') scale('+fmt(f.k)+')" d="'+placed.contourPath+'" fill-rule="'+fillRule+'"'+(w>0?' stroke="'+color+'" stroke-width="'+fmt(w/f.k)+'" stroke-linejoin="round"':'')+'/>':f?.valid&&glyph?.localOutline?'<path'+pathAttr+' data-font-transform="true" transform="translate('+precision(f.x)+' '+precision(f.y)+') rotate('+p.rotation+') scale('+precision(f.k*sx)+' '+precision(f.k)+')" d="'+esc(glyph.localOutline.svg.centeredPathD)+'" fill-rule="'+fillRule+'"'+(w>0?' stroke="'+color+'" stroke-width="'+fmt(w/(f.k*Math.max(1,sx)))+'" stroke-linejoin="round"':'')+'/>':'';
-  if(mark&&w<0){
+  const stroke=glyph?.localOutline?.svg.stroke;
+  const pathAttr=' id="'+id+'-glyph" inkscape:label="'+esc('Move '+label+' ('+(neg?'intaglio':'relief')+')')+'" pointer-events="all"'+(stroke||w<0?'':' fill="'+color+'"');
+  let mark='';
+  if(stroke&&f?.valid){
+   const width=Math.max(.001,stroke+w/f.k);
+   const transform='translate('+fmt(f.x)+' '+fmt(f.y)+') rotate('+p.rotation+') scale('+f.k+')';
+   mark='<path'+pathAttr+' transform="'+transform+'" d="'+esc(glyph.localOutline.svg.centeredPathD)+'" fill="none" stroke="'+color+'" stroke-width="'+width+'" stroke-linecap="round" stroke-linejoin="round"/>';
+  }else if(placed.legacyLoops){
+   mark='<path'+pathAttr+' d="'+S.loopsPath(placed.legacyLoops)+'" fill-rule="evenodd"'+weightStroke(w,color)+'/>';
+  }else if(placed.contourPath){
+   const transform='translate('+fmt(f.x)+' '+fmt(f.y)+') scale('+fmt(f.k)+')';
+   mark='<path'+pathAttr+' data-contour-transform="true" transform="'+transform+'" d="'+placed.contourPath+'" fill-rule="'+fillRule+'"'+weightStroke(w/f.k,color)+'/>';
+  }else if(f?.valid&&glyph?.localOutline){
+   // Rounding a small pixel-to-face scale can shift a high-resolution trace noticeably.
+   const kx=glyph.customRecord?f.k*sx:precision(f.k*sx);
+   const ky=glyph.customRecord?f.k:precision(f.k);
+   const transform='translate('+precision(f.x)+' '+precision(f.y)+') rotate('+p.rotation+') scale('+kx+' '+ky+')';
+   mark='<path'+pathAttr+' data-font-transform="true" transform="'+transform+'" d="'+esc(glyph.localOutline.svg.centeredPathD)+'" fill-rule="'+fillRule+'"'+weightStroke(w/(f.k*Math.max(1,sx)),color)+'/>';
+  }
+  if(mark&&w<0&&!stroke){
    const localWidth=placed.legacyLoops?-w:-w/(f.k*(placed.contourPath?1:Math.max(1,sx)));
    // Stroke the same editable contour in a luminance mask, removing its inside edge.
    // Referencing the path keeps its transform and outline edits synchronized.
@@ -589,6 +609,14 @@ function layered(s,gs,prefix='seal',options={}){
   passes.push(stroke(b.outer,b.width,s.borderKind==='broken'?' stroke-dasharray="10 1.6 17 1.1 8 1.8"':''));
   if(b.inner)passes.push(stroke(b.inner,b.width*.58));
  }
+ if(s.shape==='square'&&(s.dividerX||s.dividerY)){
+  const [left,top,right,bottom]=S.bounds(c.face);
+  const x=fmt(left+(right-left)*s.splitX),y=fmt(top+(bottom-top)*s.splitY);
+  const rule=(axis,path,width)=>layers.push(layer('divider-'+axis,'Divider',
+   '<path d="'+path+'" fill="none" stroke="'+ink+'" stroke-width="'+fmt(width)+'"/>',impressionMask));
+  if(s.dividerX&&['side','quarter'].includes(s.layout))rule('x','M'+x+' '+top+'V'+bottom,s.dividerX);
+  if(s.dividerY&&['stack','quarter'].includes(s.layout))rule('y','M'+left+' '+y+'H'+right,s.dividerY);
+ }
  const bwear=dots(hash('border')^s.wearSeed,S.bounds(c.face),s.wear,180),bmask=bwear&&passes.length?makeMask(prefix+'-border-wear',bwear):'';
  layers.push(layer('border','Border (independent)','<g'+bmask+'>'+passes.join('')+'</g>',' data-border="true"'+impressionMask));
  layers.push(layer('controls','Occurrence controls — select child paths',slots.join(''),' opacity="0"'));
@@ -604,7 +632,7 @@ function exportStatus(s,gs){
  if(s.positions.some(p=>p.pendingFont))return {allowed:false,reason:'font-reselect'};
  if(!selected.length)return {allowed:false,reason:'empty'};
  if(selected.length!==s.positions.length)return {allowed:false,reason:'missing'};
- if(selected.some(p=>!gs.some(g=>g.id===p.glyph&&g.character===(p.resolved||p.char)&&g.localOutline?.ok===true&&['local_truetype_outline','local_cff_outline','source_svg_outline'].includes(g.provenance?.originKind))))return {allowed:false,reason:'missing'};
+ if(selected.some(p=>!gs.some(g=>g.id===p.glyph&&g.character===(p.resolved||p.char)&&g.localOutline?.ok===true&&['local_truetype_outline','local_cff_outline','source_svg_outline','custom_form'].includes(g.provenance?.originKind))))return {allowed:false,reason:'missing'};
  if(scene(s,gs).regions.some(r=>!r.placement.valid))return {allowed:false,reason:'unfit'};
  return {allowed:true,reason:'local-draft'};
 }
@@ -630,7 +658,7 @@ function artworkSVG(s,gs,_legacyPermission,notice=globalThis.SealUnicodeNotice){
  if(used.some(g=>['local_truetype_outline','local_cff_outline'].includes(g.provenance?.originKind)&&!g.provenance?.bundledDefault))notices.push('User-selected local font outlines (rights not verified by SealCraft).');
  for(const g of used.filter(g=>g.provenance?.originKind==='source_svg_outline'))notices.push(g.provenance.dataset+' — '+g.provenance.title+'; '+g.provenance.license+'; '+g.provenance.notice);
  const svg=layered(s,gs,'seal',{label:'SealCraft vector seal draft',physical:true}).svg;
- const sourceUsed=used.some(g=>g.provenance?.originKind==='source_svg_outline');
+ const sourceUsed=used.some(g=>g.sourceRecord||g.customRecord);
  const intro=sourceUsed?'Contour-following placements are modern geometric adaptations of character outlines. Each occurrence carries form provenance':'Contour-following placements are modern geometric adaptations of font outlines. Each occurrence carries font/correspondence provenance';
  const meta='SealCraft local vector draft. '+intro+' in its layer metadata; historical authenticity and publication rights are not independently certified. '+notices.join(' ')+(mapped?' '+notice:'');
  return svg.replace('<defs>',()=>'<metadata>'+esc(meta)+'</metadata><defs>');

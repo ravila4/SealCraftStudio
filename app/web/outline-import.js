@@ -5,6 +5,8 @@
 })(globalThis,function(S){
 'use strict';
 const MAX_POINTS=S.MAX_CUSTOM_POINTS,MAX_SIDE=480,MAX_FILE=12*1024*1024;
+const SEAL_SIDE=1600;
+const sealScale=(w,h,svg)=>Math.min(svg?4:1,SEAL_SIDE/Math.max(w,h));
 const fail=code=>{throw Error(code)};
 const polygonArea=poly=>Math.abs(poly.reduce((sum,p,i)=>{const q=poly[(i+1)%poly.length];return sum+p[0]*q[1]-p[1]*q[0]},0))/2;
 
@@ -25,8 +27,8 @@ function foreground({width:w,height:h,data,svg=false},threshold){
  if(svg&&!transparent&&maxContrast<=2)for(let i=0;i<mask.length;i++)mask[i]=Number(data[i*4+3]>=threshold);
  return mask;
 }
-function largestComponent(mask,w,h){
- const queue=new Int32Array(mask.length);let best=[],second=0;
+function components(mask,w,h,visit){
+ const queue=new Int32Array(mask.length);
  for(let i=0;i<mask.length;i++){
   if(!mask[i])continue;
   let head=0,tail=1;queue[0]=i;mask[i]=0;
@@ -36,14 +38,20 @@ function largestComponent(mask,w,h){
     if(q>=0&&mask[q]){mask[q]=0;queue[tail++]=q}
    }
   }
-  if(tail>best.length){second=best.length;best=queue.slice(0,tail)}else second=Math.max(second,tail);
+  visit(queue.subarray(0,tail));
  }
+}
+function largestComponent(mask,w,h){
+ let best=[],second=0;
+ components(mask,w,h,pixels=>{
+  if(pixels.length>best.length){second=best.length;best=pixels.slice()}else second=Math.max(second,pixels.length);
+ });
  if(best.length<24)fail('no-outline');
  if(second>=best.length*.18&&second>=24)fail('multiple');
  const component=new Uint8Array(w*h);for(const i of best)component[i]=1;
  return component;
 }
-function boundary(mask,w,h){
+function boundaries(mask,w,h){
  const stride=w+1,edges=new Map(),inside=(x,y)=>x>=0&&y>=0&&x<w&&y<h&&mask[y*w+x];
  let count=0;
  function edge(x,y,nx,ny){const a=y*stride+x,b=ny*stride+nx;const list=edges.get(a)||[];list.push(b);edges.set(a,list);if(++count>16000)fail('complex-outline')}
@@ -55,7 +63,7 @@ function boundary(mask,w,h){
  }
  const point=i=>[i%stride,Math.floor(i/stride)];
  const direction=(a,b)=>{const d=b-a;return d===1?0:d===stride?1:d===-1?2:3};
- let best=[],bestArea=0;
+ const loops=[];
  while(edges.size){
   const first=edges.keys().next().value;let prev=null,current=first,loop=[];
   do{
@@ -70,9 +78,9 @@ function boundary(mask,w,h){
    const next=list.splice(index,1)[0];if(!list.length)edges.delete(current);
    prev=current;current=next;
   }while(current!==first);
-  const area=polygonArea(loop);if(area>bestArea){best=loop;bestArea=area}
+  loops.push(loop);
  }
- return best;
+ return loops;
 }
 function distance(p,a,b){
  const dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/(dx*dx+dy*dy||1)));
@@ -103,7 +111,13 @@ function normalize(loop){
 function trace(image,threshold=65){
  const {width:w,height:h,data}=image;
  if(!Number.isInteger(w)||!Number.isInteger(h)||w<8||h<8||w>MAX_SIDE+8||h>MAX_SIDE+8||data?.length!==w*h*4||!Number.isFinite(threshold)||threshold<15||threshold>200)fail('invalid-image');
- return normalize(boundary(largestComponent(foreground(image,threshold),w,h),w,h));
+ const loops=boundaries(largestComponent(foreground(image,threshold),w,h),w,h);
+ let best=[],largest=0;
+ for(const loop of loops){
+  const area=polygonArea(loop);
+  if(area>largest){best=loop;largest=area}
+ }
+ return normalize(best);
 }
 
 const NS='http://www.w3.org/2000/svg';
@@ -123,7 +137,7 @@ function safeValue(key,value){
  if(key!=='d'&&key!=='transform'&&!numeric.test(value))return false;
  return (value.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi)||[]).every(n=>Number.isFinite(+n)&&Math.abs(+n)<=1000000);
 }
-function safeSvg(text){
+function safeSvg(text,seal=false){
  if(typeof text!=='string'||text.length>256000||/<!DOCTYPE|<!ENTITY/i.test(text))fail('unsupported-svg');
  const doc=new DOMParser().parseFromString(text,'image/svg+xml'),source=doc.documentElement;
  if(doc.querySelector('parsererror')||source.localName!=='svg'||source.namespaceURI!==NS)fail('unsupported-svg');
@@ -132,7 +146,7 @@ function safeSvg(text){
  const box=view||[0,0,length('width'),length('height')];
  if(box.length!==4||!box.every(n=>Number.isFinite(n)&&Math.abs(n)<=1000000)||box[2]<=0||box[3]<=0||Math.max(box[2],box[3])/Math.min(box[2],box[3])>10)fail('unsupported-svg');
  const clean=doc.implementation.createDocument(NS,'svg',null),root=clean.documentElement;
- const factor=MAX_SIDE/Math.max(box[2],box[3]);
+ const factor=seal?sealScale(box[2],box[3],false):MAX_SIDE/Math.max(box[2],box[3]);
  const width=Math.max(1,Math.round(box[2]*factor)),height=Math.max(1,Math.round(box[3]*factor));
  root.setAttribute('viewBox',box.join(' '));root.setAttribute('width',width);root.setAttribute('height',height);
  let count=0;
@@ -143,6 +157,9 @@ function safeSvg(text){
    const key=attr.localName,value=attr.value.trim();
    if(attr.namespaceURI==='http://www.w3.org/2000/xmlns/'||key==='id'||isRoot&&['viewBox','width','height','version','preserveAspectRatio'].includes(key))continue;
    if(attr.namespaceURI)fail('unsupported-svg');
+   if(seal&&key==='role'&&value==='img')continue;
+   if(seal&&key==='aria-label'&&value.length<=64){target.setAttribute(key,value);continue}
+   if(seal&&key==='vector-effect'&&value==='non-scaling-stroke'){target.setAttribute(key,value);continue}
    if(key==='style'){
     for(const decl of value.split(';').filter(x=>x.trim())){
      const [name,val,...rest]=decl.split(':').map(x=>x.trim());
@@ -161,7 +178,17 @@ function safeSvg(text){
  }
  copy(source,root,true);
  if(!root.children.length)fail('unsupported-svg');
- return {text:new XMLSerializer().serializeToString(clean),width,height};
+ if(seal){
+  // Canvas draws the SVG at the tracing resolution. Non-scaling strokes use
+  // device pixels, so carry their intrinsic width into that viewport explicitly.
+  const zoom=sealScale(width,height,true);
+  for(const path of root.querySelectorAll('[vector-effect]')){
+   const weight=Number(path.closest('[stroke-width]')?.getAttribute('stroke-width')||1);
+   if(!Number.isFinite(weight)||weight<0||weight>SEAL_SIDE)fail('unsupported-svg');
+   path.setAttribute('stroke-width',weight*zoom);
+  }
+ }
+ return {text:new XMLSerializer().serializeToString(clean),width,height,...(seal?{root,box}:{})};
 }
 function rasterHeader(bytes){
  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),n=bytes.length;
@@ -192,26 +219,31 @@ function rasterHeader(bytes){
  }
  fail('invalid-file');
 }
-async function locallyDecode(file){
+async function locallyDecode(file,{seal=false}={}){
  if(!file||file.size<1||file.size>MAX_FILE)fail('invalid-file');
  const ext=file.name.split('.').pop().toLowerCase();
- let bitmap,svg=false,url=null;
+ let bitmap,svg=false,url=null,safe;
  try{
   if(ext==='svg'||file.type==='image/svg+xml'){
-   const safe=safeSvg(await file.text());svg=true;
+   safe=safeSvg(await file.text(),seal);svg=true;
    url=URL.createObjectURL(new Blob([safe.text],{type:'image/svg+xml'}));
    bitmap=new Image();bitmap.src=url;await bitmap.decode();
   }else{
    const header=rasterHeader(new Uint8Array(await file.arrayBuffer()));
+   if(seal&&header.type!=='image/png')fail('invalid-file');
    bitmap=await createImageBitmap(new Blob([file],{type:header.type}));
   }
   const w=bitmap.width,h=bitmap.height;
   if(w<8||h<8||w*h>24000000)fail('invalid-image');
-  const scale=Math.min(1,MAX_SIDE/Math.max(w,h)),canvas=document.createElement('canvas'),pad=svg?4:0;
+  const scale=seal?sealScale(w,h,svg):Math.min(1,MAX_SIDE/Math.max(w,h));
+  const canvas=document.createElement('canvas'),pad=svg&&!seal?4:0;
   canvas.width=Math.max(1,Math.round(w*scale))+2*pad;canvas.height=Math.max(1,Math.round(h*scale))+2*pad;
   const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(bitmap,pad,pad,canvas.width-2*pad,canvas.height-2*pad);
-  const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);pixels.svg=svg;return pixels;
+  const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
+  pixels.svg=svg&&!seal;
+  if(seal&&svg)pixels.vector=safe;
+  return pixels;
  }finally{if(url)URL.revokeObjectURL(url);bitmap?.close?.()}
 }
-return {MAX_POINTS,MAX_FILE,trace,safeSvg,rasterHeader,locallyDecode};
+return {MAX_POINTS,MAX_FILE,trace,safeSvg,rasterHeader,locallyDecode,foreground,components,boundaries,simplifyOpen,polygonArea};
 });

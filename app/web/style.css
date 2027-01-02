@@ -558,3 +558,29 @@ nav>#accountOpen.account-avatar[data-focus-return="keyboard"]:focus::after{
 @media(max-height:600px){
  #libraryResults{min-height:180px}
 }
+
+#sealFile{width:100%}
+#sealCandidates{position:relative;max-width:400px;margin:10px auto}
+#sealCandidates canvas{display:block;width:100%}
+#sealCandidates button{position:absolute;min-height:0;padding:0;background:transparent;border:0;border-radius:4%}
+#sealCandidates button:is(:hover,:focus-visible){outline:3px solid var(--ink);outline-offset:3px}
+#sealLabels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#sealLabels label{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:white;border-radius:10px;padding:8px}
+#sealLabels label:focus-within{border-color:var(--red)}
+#sealLabels svg{height:54px;width:44px;flex:none}
+#sealLabels input{width:100%;font-size:21px;text-align:center;padding:2px}
+#sealOriginal{padding:7px}
+#sealVector svg{cursor:pointer}
+#sealImportBack{margin-top:6px}
+.seal-options,.seal-options label{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.seal-options{column-gap:16px;margin-top:6px;font-size:14px}
+.seal-options input{accent-color:var(--red);width:17px;margin:0}
+#sealAdjust{margin:0;border-bottom:1px solid var(--line)}
+#sealAdjust .field{margin:0 0 8px}
+#sealImportDialog .dialog-actions{flex-wrap:wrap}
+#sealStatus:not(:empty){margin-top:8px;color:var(--red)}
+@media(max-width:480px){
+ #sealImportDialog{padding:14px}
+ #sealImportDialog .outline-comparison :is(canvas,svg){height:132px}
+ #sealImportDialog .dialog-actions button{padding-inline:9px;font-size:14px}
+}
