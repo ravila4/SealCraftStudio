@@ -117,7 +117,7 @@ function settings(){
 }
 function compose(values){
  const result=SealImport.compose(settings(),parts,values);
- result.state.borderKind=border.checked?'single':'none';
+ result.state.borderKind=border.checked?(selected.double?'double':'single'):'none';
  return result;
 }
 function segment(reset=false){

@@ -21,10 +21,17 @@ function foreground({width:w,height:h,data,svg=false},threshold){
  for(let i=0;i<mask.length;i++){
   const j=i*4,a=data[j+3]/255,contrast=a*Math.max(Math.abs(bg[0]-data[j]),Math.abs(bg[1]-data[j+1]),Math.abs(bg[2]-data[j+2]));
   maxContrast=Math.max(maxContrast,contrast);
-  mask[i]=Number(transparent?data[j+3]>=threshold:contrast>=threshold);
+  if(transparent)mask[i]=Number(data[j+3]>=(threshold??128));
+  else mask[i]=threshold==null?Math.round(contrast):Number(contrast>=threshold);
+ }
+ // On paper, use half the ink-to-paper contrast for seal scans. Outline
+ // tracing supplies its own explicit threshold from the user.
+ if(!transparent&&threshold==null){
+  const cutoff=Math.max(40,Math.min(100,maxContrast/2));
+  for(let i=0;i<mask.length;i++)mask[i]=Number(mask[i]>=cutoff);
  }
  // A solid SVG rectangle may fill its entire viewport.
- if(svg&&!transparent&&maxContrast<=2)for(let i=0;i<mask.length;i++)mask[i]=Number(data[i*4+3]>=threshold);
+ if(svg&&!transparent&&maxContrast<=2)for(let i=0;i<mask.length;i++)mask[i]=Number(data[i*4+3]>=(threshold??128));
  return mask;
 }
 function components(mask,w,h,visit){
@@ -137,6 +144,54 @@ function safeValue(key,value){
  if(key!=='d'&&key!=='transform'&&!numeric.test(value))return false;
  return (value.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi)||[]).every(n=>Number.isFinite(+n)&&Math.abs(+n)<=1000000);
 }
+// Studio exports put the editable paths in a hidden layer. Rebuild just their
+// geometry and run it through the same whitelist as any other seal. Never pass
+// through the source document's masks, references or editor metadata.
+function studioPaths(source){
+ const nodes=source.querySelectorAll('*');
+ if(nodes.length>2048)fail('unsupported-svg');
+ const tags=new Set(['g','path','title','desc','metadata','defs','clipPath','mask','use','circle']);
+ for(const node of [source,...nodes]){
+  if(node!==source&&(node.namespaceURI!==NS||!tags.has(node.localName)))fail('unsupported-svg');
+  for(const {localName:key,value} of node.attributes){
+   if(/^on/i.test(key)||key==='href'&&!/^#seal-[\w-]+$/.test(value))fail('unsupported-svg');
+  }
+ }
+ const svg=source.ownerDocument.createElementNS(NS,'svg');
+ const layers=source.querySelectorAll('#seal-controls > g[data-position]');
+ if(!layers.length||layers.length>12)fail('unsupported-svg');
+ function append(path){
+  if(!path)fail('unsupported-svg');
+  const el=source.ownerDocument.createElementNS(NS,'path');
+  for(const {name,value} of path.attributes){
+   if(geometry.has(name)||presentation.has(name))el.setAttribute(name,value);
+  }
+  svg.append(el);
+  return el;
+ }
+ const cut=layers[0].getAttribute('data-polarity')==='white';
+ if(cut){
+  append(source.querySelector('#seal-face-clip path')).setAttribute('fill','#a63027');
+  const clearance=source.querySelector('#seal-field-clearance path[stroke]');
+  if(clearance)append(clearance).setAttribute('stroke','white');
+ }
+ for(const layer of layers){
+  if(layer.getAttribute('data-polarity')!==(cut?'white':'red'))fail('unsupported-svg');
+  const path=layer.querySelector('path'),el=append(path);
+  const transforms=[];
+  for(let node=path;node!==layer;node=node.parentElement){
+   if(node.hasAttribute('transform'))transforms.unshift(node.getAttribute('transform'));
+  }
+  if(transforms.length)el.setAttribute('transform',transforms.join(' '));
+  el.setAttribute('aria-label',layer.getAttribute('data-character')||'');
+  if(cut){
+   if(el.getAttribute('fill')!=='none')el.setAttribute('fill','white');
+   if(el.hasAttribute('stroke'))el.setAttribute('stroke','white');
+  }
+ }
+ for(const path of source.querySelectorAll('#seal-border path,#seal-divider-x path,#seal-divider-y path'))append(path);
+ return svg;
+}
 function safeSvg(text,seal=false){
  if(typeof text!=='string'||text.length>256000||/<!DOCTYPE|<!ENTITY/i.test(text))fail('unsupported-svg');
  const doc=new DOMParser().parseFromString(text,'image/svg+xml'),source=doc.documentElement;
@@ -176,7 +231,8 @@ function safeSvg(text,seal=false){
    const el=clean.createElementNS(NS,child.localName);target.append(el);copy(child,el);
   }
  }
- copy(source,root,true);
+ const studio=seal&&source.querySelector('#seal-controls')&&source.querySelector('#seal-face');
+ copy(studio?studioPaths(source):source,root,true);
  if(!root.children.length)fail('unsupported-svg');
  if(seal){
   // Canvas draws the SVG at the tracing resolution. Non-scaling strokes use
@@ -188,7 +244,8 @@ function safeSvg(text,seal=false){
    path.setAttribute('stroke-width',weight*zoom);
   }
  }
- return {text:new XMLSerializer().serializeToString(clean),width,height,...(seal?{root,box}:{})};
+ const singleLayer=!!studio&&root.querySelectorAll('path[aria-label]').length===1;
+ return {text:new XMLSerializer().serializeToString(clean),width,height,...(seal?{root,box,singleLayer}:{})};
 }
 function rasterHeader(bytes){
  const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),n=bytes.length;

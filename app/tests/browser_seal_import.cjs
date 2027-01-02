@@ -32,6 +32,51 @@ const svgFile=text=>({name:'seal.svg',mimeType:'image/svg+xml',buffer:Buffer.fro
   assert.deepEqual(parts.map(p=>p.label),['串','十']);
   assert.match(parts[0].path,/C.*Q/);
   assert.ok(parts[1].stroke>0);
+  const failures=await page.evaluate(async()=>{
+   const failures=[];
+   for(const [layout,text] of Object.entries({single:'吉',side:'王安',stack:'印李',quarter:'大吉福壽'})){
+    for(const preset of ['sealie-classic','sealie-intaglio','wenkai-classic','wenkai-intaglio']){
+     const state=C.create(G,text,preset);
+     state.layout=layout;
+     const svg=C.artworkSVG(state,G);
+     const file=new File([svg],'studio.svg',{type:'image/svg+xml'});
+     const [seal]=SealImport.detectSeals(await SealImport.decode(file));
+     const parts=SealImport.traceForms(seal);
+     if(seal.layout!==layout||parts.length!==state.positions.length){
+      failures.push([preset,text,seal.layout]);continue;
+     }
+     const result=SealImport.compose(seal,parts,Array.from(text));
+     if(C.polarity(state)!==C.polarity(result.state)||state.borderKind!==result.state.borderKind)
+      failures.push([preset,text,C.polarity(result.state),result.state.borderKind]);
+     DesignFile.decode(DesignFile.encode(result.state,result.forms));
+    }
+   }
+   return failures;
+  });
+  assert.deepEqual(failures,[]);
+  const pngLayouts=await page.evaluate(async()=>{
+   const results=[];
+   for(const [text,preset,size,border] of [
+    ['福','sealie-classic',360,'none'],['印','wenkai-classic',112,'single'],
+    ['王安','sealie-classic',112,'single'],['印李','wenkai-classic',360,'double'],
+    ['大吉福壽','sealie-intaglio',360,'none'],['大吉福壽','sealie-classic',112,'single']
+   ]){
+    const state=C.create(G,text,preset);
+    Object.assign(state,{wear:0,borderVariation:0,weight:0,gap:0,borderKind:border,
+     layout:text.length===4?'quarter':text==='印李'?'stack':text.length===2?'side':'single'});
+    const url=URL.createObjectURL(new Blob([C.artworkSVG(state,G)],{type:'image/svg+xml'}));
+    try{
+     const img=new Image();img.src=url;await img.decode();
+     const canvas=document.createElement('canvas');canvas.width=canvas.height=size;
+     canvas.getContext('2d').drawImage(img,0,0,size,size);
+     const png=await new Promise(resolve=>canvas.toBlob(resolve));
+     const [seal]=SealImport.detectSeals(await SealImport.decode(new File([png],'test.png')));
+     results.push([seal.layout,!!seal.border]);
+    }finally{URL.revokeObjectURL(url)}
+   }
+   return results;
+  });
+  assert.deepEqual(pngLayouts,[['single',false],['single',true],['side',true],['stack',true],['quarter',false],['quarter',true]]);
 
   const combined=vector.replace(/<g aria-label="串".*<\/g><\/g><\/svg>/,
    '<path d="M125 50V150H165V50ZM30 50V150H70V50Z"/></g></svg>');
@@ -61,6 +106,12 @@ const svgFile=text=>({name:'seal.svg',mimeType:'image/svg+xml',buffer:Buffer.fro
   const raw=await page.evaluate(()=>DesignFile.encode(s,G));
   const exported=execFileSync(process.execPath,[path.resolve(__dirname,'../seals/validate.cjs'),'--artwork'],{input:raw,encoding:'utf8'});
   assert.equal(exported,await page.evaluate(()=>C.artworkSVG(s,G)));
+  const imported=await decode(exported);
+  assert.deepEqual(imported.map(p=>p.label),['串','甲']);
+  assert.match(imported[0].path,/C.*Q/);
+  await assert.rejects(decode(exported.replace('</svg>','<script>alert(1)</script></svg>')),/unsupported-svg/);
+  await assert.rejects(decode(exported.replace('id="seal-p1-glyph"','id="seal-p1-glyph" onload="alert(1)"')),/unsupported-svg/);
+  await assert.rejects(decode(exported.replace('xlink:href="#','xlink:href="https://example.org/#')),/unsupported-svg/);
   await page.click('#undo');
   assert.equal(await page.inputValue('#text'),'王安');
   await page.click('#redo');
