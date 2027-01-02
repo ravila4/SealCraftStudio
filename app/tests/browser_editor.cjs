@@ -208,8 +208,8 @@ test('one file menu moves into More on phones and opens the device picker direct
     await page.locator(trigger).press('Enter');
     const items = await page.locator('[popover]:popover-open button:visible').evaluateAll(nodes => nodes.map(b => b.id));
     assert.deepEqual(items, phone
-      ? ['newSeal','libraryOpen','designOpen','designSave','physicalOrderOpen','language','aboutOpen']
-      : ['newSeal','designOpen','designSave']);
+      ? ['newSeal','libraryOpen','sealImportOpen','designOpen','designSave','physicalOrderOpen','language','aboutOpen']
+      : ['newSeal','sealImportOpen','designOpen','designSave']);
     const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.tap('#designOpen')]);
     assert(await page.isHidden('#designDialog'));
     await chooser.setFiles({name:'broken.json',mimeType:'application/json',buffer:Buffer.from('{}')});

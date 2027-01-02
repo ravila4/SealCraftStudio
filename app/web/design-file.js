@@ -22,7 +22,7 @@ const fail=code=>{throw Error(code)},ok=(v,code='INVALID_DESIGN')=>{if(!v)fail(c
 const variants=['soft','balanced','strict'];
 const globalRanges={splitX:[.32,.68],splitY:[.32,.68],gap:[0,3],border:[.2,3],curveFit:[0,1],borderVariation:[0,1],wear:[0,1],weight:[0,.8],borderSeed:[0,Number.MAX_SAFE_INTEGER],wearSeed:[0,Number.MAX_SAFE_INTEGER]};
 const posRanges={scale:[.45,1.30],rotation:[-18,18],dx:[-1,1],dy:[-1,1],lobeFill:[0,1],weightOffset:[-4,2],stretchX:[.65,1.35],stretchY:[.65,1.35]};
-const globalKeys=['shape','rectOrientation','faceEdits','layout','order','orderExplicit','inscriptionText','style','preset','fitVersion','layoutPrefs','borderKind','ink','guides','next','active','dimensions','customOutline','fontChoice','wearEffects',...Object.keys(globalRanges)];
+const globalKeys=['dividerX','dividerY','shape','rectOrientation','faceEdits','layout','order','orderExplicit','inscriptionText','style','preset','fitVersion','layoutPrefs','borderKind','ink','guides','next','active','dimensions','customOutline','fontChoice','wearEffects',...Object.keys(globalRanges)];
 
 function fontFile(f,requireHash=false){
  ok(obj(f)&&str(f.name)&&integer(f.size,1,100*1024*1024)&&(!requireHash||sha(f.sha256)),requireHash?'FONT_IDENTITY_UNAVAILABLE':'INVALID_FONT_REFERENCE');
@@ -79,7 +79,8 @@ function encode(s,gs){
  state.positions=s.positions.map(p=>{
   ok(!p.nodes&&!Object.keys(p.variantNodes??{}).length,'UNSUPPORTED_NODE_EDITS');
   const g=gs.find(x=>x.id===p.glyph&&x.character===(p.resolved||p.char));
-  const form=p.legacyRef?L.validate(p.legacyRef,p.char,p.variant):p.sourceForm?{kind:'source-svg',record:A.glyph(p.sourceForm).sourceRecord}:p.pendingFont?validateRef(p.pendingFont):g?.sourceRecord?{kind:'source-svg',record:g.sourceRecord}:g?.localOutline?fontRef(g):null;
+  const custom=p.customForm||g?.customRecord;
+  const form=custom?{kind:'custom',record:custom}:p.legacyRef?L.validate(p.legacyRef,p.char,p.variant):p.sourceForm?{kind:'source-svg',record:A.glyph(p.sourceForm).sourceRecord}:p.pendingFont?validateRef(p.pendingFont):g?.sourceRecord?{kind:'source-svg',record:g.sourceRecord}:g?.localOutline?fontRef(g):null;
   ok(!p.glyph||g,'UNKNOWN_FORM');
   return {
    id:p.id,char:p.char,...(p.resolved?{resolved:p.resolved}:{}),autoForm:p.autoForm,variant:p.variant||'balanced',polarity:p.polarity,
@@ -112,6 +113,7 @@ function decode(raw){
  }
  const allowedState=[...globalKeys,'positions'];
  const q=keys(doc.state,allowedState),s=C.clone(q);
+ for(const key of ['dividerX','dividerY'])if(s[key]!==undefined)ok(num(s[key],0,3));
  if(s.dimensions!==undefined){keys(s.dimensions,['width','height']);ok(S.validDimensions(s.dimensions.width,s.dimensions.height),'INVALID_DIMENSIONS')}
  if(s.fontChoice!==undefined){
   keys(s.fontChoice,['key','file']);ok(one(s.fontChoice.key,[...Object.keys(F.BUNDLED_HASHES),'local']));
@@ -154,7 +156,7 @@ function decode(raw){
   const p={id:v.id,char:v.char,autoForm:v.autoForm,variant:v.variant,polarity:v.polarity,...Object.fromEntries(Object.keys(posRanges).filter(k=>v[k]!=null).map(k=>[k,v[k]])),...(v.sealieCp!=null?{sealieCp:v.sealieCp}:{}),...(v.stretchUnlocked!==undefined?{stretchUnlocked:v.stretchUnlocked}:{}),glyph:null,nodes:null,variantNodes:{},fontStatus:null,fontFailure:null};
   if(v.resolved!==undefined){
    const variants=typeof module!=='undefined'?require('./traditional'):globalThis.Traditional;
-   ok(variants.readings(p.char).slice(1).includes(v.resolved)&&['font','source-svg'].includes(v.form?.kind),'INVALID_READING');
+   ok(variants.readings(p.char).slice(1).includes(v.resolved)&&['font','source-svg','custom'].includes(v.form?.kind),'INVALID_READING');
    p.resolved=v.resolved;
   }
   const edits=keys(v.edits??{},variants);
@@ -165,6 +167,11 @@ function decode(raw){
     keys(v.form,['kind','id','traceChecksum']);
     p.legacyRef=L.validate(v.form,p.char,p.variant,v.edits);
     if(doc.version<VERSION&&(s.fitVersion!=='legacy'||s.shape!=='square'||s.layout!=='side'||q.positions.length!==2))fail('LEGACY_TRACE_LAYOUT_UNSUPPORTED');
+   }else if(v.form.kind==='custom'){
+    keys(v.form,['kind','record']);
+    const glyph=A.customGlyph(v.form.record);
+    ok(glyph.character===(p.resolved||p.char)&&!p.autoForm,'INVALID_CUSTOM_FORM');
+    p.customForm=glyph.customRecord;
    }else if(v.form.kind==='source-svg'){
     keys(v.form,['kind','record']);
     const glyph=A.glyph(v.form.record);

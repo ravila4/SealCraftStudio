@@ -246,6 +246,28 @@ Object.assign(zh,{
  redo:'重做',exportShort:'匯出',zoom:'縮放',fullPreview:'全螢幕預覽',resizePanel:'放大控制區',
  moveShort:'移動',inkStyle:'朱白文',reset:'重設',reliefShort:'朱文',intaglioShort:'白文'
 });
+Object.assign(en,{
+ importSeal:'Import seal',sealImage:'PNG or SVG',pickSeal:'Choose one seal from the image.',anotherSeal:'Choose a different seal',
+ sealVector:'Editable seal',assignForms:'Assign one character to each form',adjustRegions:'Adjust character regions',
+ oneForm:'One character',twoColumns:'Two columns',twoRows:'Two rows',fourForms:'Two rows and two columns',
+ dividerX:'Vertical divider',dividerY:'Horizontal divider',customForms:'Custom forms',customForm:'Custom form',
+ sealReuse:'You can reuse these forms in Characters during this session. Saving the design includes the forms it uses.',
+ formsOnly:'Add forms only',formsAdded:'Custom forms added. Select a matching character to use them.',
+ sealInvalid:'Choose a clear PNG or a simple SVG under 12 MB.',sealEmpty:'No usable forms found. Try a closer crop.',
+ sealRegionError:'A region has no usable form. Adjust the layout or split.',sealLabelError:'Enter a single character for each form.',
+ sealEdited:'Opening this seal replaces the current design. Undo brings it back.'
+});
+Object.assign(zh,{
+ importSeal:'匯入印章',sealImage:'PNG 或 SVG',pickSeal:'請選擇一方印章。',anotherSeal:'選擇其他印章',
+ sealVector:'可編輯印章',assignForms:'為每個字形指定一個字',adjustRegions:'調整字形區域',
+ oneForm:'單字',twoColumns:'左右兩字',twoRows:'上下兩字',fourForms:'兩行兩列',
+ dividerX:'垂直界線',dividerY:'水平界線',customForms:'自訂字形',customForm:'自訂字形',
+ sealReuse:'本次使用期間可在「文字」重複選用這些字形。儲存設計時會包含使用到的字形。',
+ formsOnly:'只加入字形',formsAdded:'已加入自訂字形。選取相應的文字即可使用。',
+ sealInvalid:'請選擇小於 12 MB 的清晰 PNG 或簡單 SVG。',sealEmpty:'找不到可用字形，請試著裁切圖片。',
+ sealRegionError:'部分區域沒有可用字形，請調整佈局或分界位置。',sealLabelError:'每個字形請輸入一個字。',
+ sealEdited:'匯入將取代目前的設計，可用復原取回。'
+});
 let lang='en';
 const tr=k=>(lang==='zh'?zh[k]:en[k])||en[k]||k;
 
@@ -497,7 +519,8 @@ function shapeIcon(shape){
 function formIcon(glyph){
  if(!glyph?.localOutline)return '<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M22 22H78V78H22Z" fill="none" stroke="#bcb2a6" stroke-dasharray="4 4"/></svg>';
  const o=glyph.localOutline.svg,w=o.localWidth,h=o.localHeight,m=Math.max(w,h)*.12;
- return '<svg viewBox="'+[-w/2-m,-h/2-m,w+2*m,h+2*m].join(' ')+'" aria-hidden="true"><path fill="#a63027" fill-rule="'+(o.fillRule==='evenodd'?'evenodd':'nonzero')+'" d="'+esc(o.centeredPathD)+'"/></svg>';
+ const paint=o.stroke?'fill="none" stroke="#a63027" stroke-width="'+o.stroke+'" stroke-linecap="round" stroke-linejoin="round"':'fill="#a63027"';
+ return '<svg viewBox="'+[-w/2-m,-h/2-m,w+2*m,h+2*m].join(' ')+'" aria-hidden="true"><path '+paint+' fill-rule="'+(o.fillRule==='evenodd'?'evenodd':'nonzero')+'" d="'+esc(o.centeredPathD)+'"/></svg>';
 }
 function choice(attr,label,svg,selected,sub='',disabled=false){
  return '<button type="button" class="choice" '+attr+' aria-pressed="'+selected+'"'+(disabled?' disabled':'')+'><span class="mini">'+svg.replace(/ role="img" aria-label="[^"]*"/,' aria-hidden="true"')+'</span><strong>'+esc(label)+'</strong>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</button>';
@@ -507,6 +530,7 @@ function restore(id,selector){$(id)?.querySelector(selector)?.focus()}
 function warnText(t){$('error').textContent=t||'';$('error').hidden=!t}
 function glyphSourceName(x){
  if(!x?.localOutline)return '';
+ if(x.customRecord)return tr('customForm');
  if(x.sourceRecord)return lang==='zh'?'歷史字形':'Historical form';
  if(x.provenance?.bundledKey==='sealie')return 'Sealie';
  if(x.provenance?.file?.sha256==='e8501dc9747190936a222576c9b0b6f918ff335afa5696c3fda3acba1a9574e2')return lang==='zh'?'全字庫說文解字':'CNS Shuowen';
@@ -767,6 +791,10 @@ function renderLayouts(){
  $('quickLayoutControls').innerHTML=
   rangeHTML('global','gap','spacing',0,3,.2,s.gap)+
   rangeHTML('global','curveFit','fit',0,100,5,s.curveFit*100,'%',100);
+ if(s.shape==='square'){
+  if(s.dividerX!=null&&['side','quarter'].includes(s.layout))$('quickLayoutControls').innerHTML+=rangeHTML('global','dividerX','dividerX',0,3,.1,s.dividerX);
+  if(s.dividerY!=null&&['stack','quarter'].includes(s.layout))$('quickLayoutControls').innerHTML+=rangeHTML('global','dividerY','dividerY',0,3,.1,s.dividerY);
+ }
  $('layoutControls').innerHTML=
   rangeHTML('global','splitX','splitX',32,68,1,s.splitX*100,'%',100)+
   rangeHTML('global','splitY','splitY',32,68,1,s.splitY*100,'%',100);
@@ -846,6 +874,11 @@ function renderQuickForms(cur){
  host.setAttribute('aria-label',lang==='zh'?'歷史字形快速選擇':'Historical forms quick access');
  host.hidden=!forms.length;
 }
+function renderCustomForms(cur){
+ const custom=G.filter(form=>form.customRecord&&Traditional.readings(cur.char).includes(form.character));
+ $('customFormBlock').hidden=!custom.length;
+ $('customForms').innerHTML=custom.map((form,i)=>choice('data-custom-form="'+form.id+'"',form.character+' '+(i+1),formIcon(form),form.id===cur.glyph)).join('');
+}
 function renderAdvanced(){
  $('positions').innerHTML=s.positions.map((q,i)=>{
   const hasAlts=familyOptions(fontRef(),q).length>1;
@@ -866,6 +899,7 @@ function renderAdvanced(){
   rangeHTML('pos','dy','moveY',-1,1,.1,cur.dy)+
   (s.shape==='gourd'&&s.positions.length>1?rangeHTML('pos','lobeFill','lobeFill',0,100,1,(cur.lobeFill??s.curveFit)*100,'%',100):'');
  $('autoForm').disabled=!fontRef()||(!C.pinned(cur)&&cur.sealieCp==null);
+ renderCustomForms(cur);
  renderQuickForms(cur);
  $('source').disabled=!curGlyph&&!cur.pendingFont;
  globalThis.updateHistoricalGrid?.();
@@ -1339,6 +1373,7 @@ function glyphEvidence(q,x){
   return '<p class="hint">'+esc(lang==='zh'?'此字位未指定字形。':'No form assigned to this position.')+'</p>';
  }
  const v=x.provenance,m=v.mapping;
+ if(x.customRecord)return '<p>'+esc(tr('customForm')+' / '+x.character)+'</p>';
  if(x.sourceRecord)return '<p>'+esc(v.title)+'</p>';
  const rows=[
   ['Font',v.file.name],
@@ -1629,7 +1664,7 @@ function restoreSources(trial,registry){
 }
 function replaceSources(sources){
  for(let i=G.length-1;i>=0;i--)if(G[i].sourceRecord)G.splice(i,1);
- G.push(...sources);
+ SourceForms.register(sources,G);
  $('sourceCards').replaceChildren();
 }
 function openDocument(trial,seal,template=false){
@@ -1660,13 +1695,13 @@ function setLocale(){
  $('customOriginal').setAttribute('aria-label',tr('customOriginal'));$('customPreview').setAttribute('aria-label',tr('customResult'));
  if(customMessage)showCustomMessage(customMessage);
  $('art').setAttribute('aria-label',tr('previewPlace'));
- for(const id of ['fontClose','aboutClose','matchClose','sourceClose','exportClose','physicalOrderClose','designClose','customClose'])$(id)?.setAttribute('aria-label',tr('close'));
+ for(const id of ['fontClose','aboutClose','matchClose','sourceClose','exportClose','physicalOrderClose','designClose','sealImportClose','customClose'])$(id)?.setAttribute('aria-label',tr('close'));
  render();
 }
 $('language').onclick=()=>{lang=lang==='en'?'zh':'en';setLocale()};
 
 // Dialog focus cycle
-for(const dlgId of ['fontDialog','aboutDialog','matchDialog','sourceDialog','exportDialog','physicalOrderDialog','designDialog','newSealDialog','customDialog','nameDialog','accountDialog','sealsDialog','sealSave','sealDetail','deleteSealDialog']){
+for(const dlgId of ['fontDialog','aboutDialog','matchDialog','sourceDialog','exportDialog','physicalOrderDialog','designDialog','newSealDialog','sealImportDialog','customDialog','nameDialog','accountDialog','sealsDialog','sealSave','sealDetail','deleteSealDialog']){
  const dialog=$(dlgId);
  dialog.addEventListener('keydown',e=>{
   if(!dialog.open||e.key!=='Tab'||e.ctrlKey||e.metaKey||e.defaultPrevented)return;

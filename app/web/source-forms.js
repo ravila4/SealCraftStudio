@@ -18,11 +18,10 @@ function validateSource(source){
  if(keys!==sourceKeys)requireValid(validText(source.formId,200)&&sha(source.pathSha256));
  return Object.fromEntries(keys.map(k=>[k,source[k]]));
 }
-function geometry(path){
+function geometry(path,stroke=null){
  requireValid(validText(path,120000));
- // Only closed absolute polygon and quadratic contours are accepted. No executable SVG,
- // external references, styles, transforms, or implicit path commands.
- const tokens=path.match(/[MLQZ]|[-+]?(?:\d*\.\d+|\d+\.?\d*)/g)||[];
+ // Parse explicit absolute commands only. Open subpaths require a visible stroke.
+ const tokens=path.match(/[MLQCZ]|[-+]?(?:\d*\.\d+|\d+\.?\d*)/g)||[];
  requireValid(tokens.join('')===path.replace(/\s+/g,''));
  const loops=[];let loop=null,i=0;
  const point=()=>{
@@ -30,24 +29,54 @@ function geometry(path){
   requireValid(Number.isFinite(x)&&Number.isFinite(y)&&Math.abs(x)<=100000&&Math.abs(y)<=100000);
   return [x,y];
  };
- while(i<tokens.length){
-  const cmd=tokens[i++];
-  if(cmd==='M'){requireValid(loop===null);loop=[['M',point()]]}
-  else if(cmd==='L'){requireValid(loop!==null);loop.push(['L',point()])}
-  else if(cmd==='Q'){requireValid(loop!==null);loop.push(['Q',point(),point()])}
-  else if(cmd==='Z'){
-   requireValid(loop&&loop.flatMap(segment=>segment.slice(1)).length>=3);
+ function finish(closed){
+  requireValid(loop&&loop.length>=2);
+  if(!stroke){
    const points=loop.flatMap(segment=>segment.slice(1));
    const area=points.reduce((sum,a,j)=>{const b=points[(j+1)%points.length];return sum+a[0]*b[1]-b[0]*a[1]},0);
-   requireValid(Math.abs(area)>1e-8);loops.push(loop);loop=null;
-  }else requireValid(false);
+   requireValid(closed&&Math.abs(area)>1e-8);
+  }
+  loops.push({segments:loop,closed});
+  loop=null;
  }
- requireValid(loop===null&&loops.length>0);
- const points=loops.flatMap(loop=>loop.flatMap(segment=>segment.slice(1))),xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+ while(i<tokens.length){
+  const cmd=tokens[i++];
+  if(cmd==='M'){
+   if(loop)finish(false);
+   loop=[['M',point()]];
+  }else if(cmd==='Z')finish(true);
+  else{
+   requireValid(loop!==null);
+   if(cmd==='L')loop.push(['L',point()]);
+   else if(cmd==='Q')loop.push(['Q',point(),point()]);
+   else if(cmd==='C'&&stroke!==null)loop.push(['C',point(),point(),point()]);
+   else requireValid(false);
+  }
+ }
+ if(loop)finish(false);
+ requireValid(loops.length>0);
+ const points=loops.flatMap(loop=>loop.segments.flatMap(segment=>segment.slice(1))),xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
  const l=Math.min(...xs),r=Math.max(...xs),t=Math.min(...ys),b=Math.max(...ys);
- requireValid(r>l&&b>t);
- const centeredPathD=loops.map(loop=>loop.map(([cmd,...points])=>cmd+points.map(([x,y])=>[x-(l+r)/2,y-(t+b)/2].join(' ')).join(' ')).join('')+'Z').join('');
- return {localWidth:r-l,localHeight:b-t,centeredPathD,fillRule:'evenodd'};
+ requireValid(stroke?r>l||b>t:r>l&&b>t);
+ const centeredPathD=loops.map(loop=>loop.segments.map(([cmd,...points])=>cmd+points.map(([x,y])=>[x-(l+r)/2,y-(t+b)/2].join(' ')).join(' ')).join('')+(loop.closed?'Z':'')).join('');
+ return {localWidth:r-l+(stroke??0),localHeight:b-t+(stroke??0),centeredPathD,fillRule:'evenodd',
+  ...(stroke!==null?{stroke,center:[(l+r)/2,(t+b)/2]}:{})};
+}
+function validCharacter(character){
+ return typeof character==='string'&&/^[^\s\p{C}\p{M}]$/u.test(character);
+}
+function customGlyph(record){
+ requireValid(exactKeys(record,['character','path','stroke']));
+ const {character,path,stroke}=record;
+ requireValid(validCharacter(character));
+ requireValid(Number.isFinite(stroke)&&stroke>=0&&stroke<=1600);
+ const svg=geometry(path,stroke);
+ const customRecord={character,path,stroke};
+ // Use a compact, stable lookup key. Registration also checks the complete geometry.
+ let key=5381;
+ for(const c of JSON.stringify(customRecord))key=(Math.imul(key,33)^c.codePointAt(0))>>>0;
+ return {id:'custom:'+key.toString(36),character,customRecord,workKey:'custom',
+  localOutline:{ok:true,svg},provenance:{originKind:'custom_form',character}};
 }
 function glyph(record){
  requireValid(exactKeys(record,['id','character','readingStatus','path','fillRule','source']));
@@ -73,7 +102,7 @@ function register(forms,registry){
  const additions=new Map();
  for(const form of forms){
   const prior=registry.find(g=>g.id===form.id)||additions.get(form.id);
-  if(prior)requireValid(JSON.stringify(prior.sourceRecord)===JSON.stringify(form.sourceRecord));
+  if(prior)requireValid(JSON.stringify(prior.customRecord||prior.sourceRecord)===JSON.stringify(form.customRecord||form.sourceRecord));
   else additions.set(form.id,form);
  }
  registry.push(...additions.values());
@@ -86,11 +115,11 @@ function importPack(raw,registry){
  return register(pack.forms.map(glyph),registry);
 }
 function restoreDesign(state,registry){
- const pending=state.positions.filter(p=>p.sourceForm);
- const forms=pending.map(p=>glyph(p.sourceForm));
+ const pending=state.positions.filter(p=>p.sourceForm||p.customForm);
+ const forms=pending.map(p=>p.customForm?customGlyph(p.customForm):glyph(p.sourceForm));
  requireValid(forms.every((g,i)=>g.character===(pending[i].resolved||pending[i].char)));
  register(forms,registry);
- pending.forEach((p,i)=>{p.glyph=forms[i].id;delete p.sourceForm});
+ pending.forEach((p,i)=>{p.glyph=forms[i].id;delete p.sourceForm;delete p.customForm});
 }
-return {MAX,glyph,whole,importPack,restoreDesign};
+return {MAX,glyph,whole,validCharacter,customGlyph,register,importPack,restoreDesign};
 });
